@@ -153,8 +153,10 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
   const [showPrivate, setShowPrivate] = useState(false);
   const [espnS2, setEspnS2] = useState("");
   const [swid, setSwid] = useState("");
-  const [remember, setRemember] = useState(false);
+  // On by default: people paste these on their own phone, and without saving them every roster refresh asks again
+  const [remember, setRemember] = useState(true);
   const [connected, setConnected] = useState(false); // just came back from the ESPN bookmark
+  const [hasSavedLogin, setHasSavedLogin] = useState(false); // an ESPN login is saved on this device
 
   // ESPN cookies stay in this browser only (and only if the user asks us to remember them). Re-read whenever the
   // drawer opens, so a login handed over by the ESPN bookmark shows up prefilled.
@@ -162,8 +164,9 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
     if (!open) return;
     try {
       const saved = JSON.parse(localStorage.getItem(ESPN_AUTH_KEY) ?? "null");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHasSavedLogin(!!(saved?.espnS2 && saved?.swid));
       if (saved?.espnS2) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setEspnS2(saved.espnS2);
         setShowPrivate(true);
         setSwid(saved.swid ?? "");
@@ -215,6 +218,7 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
       const body = await r.json();
       if (!r.ok) throw new Error(body.error ?? `Import failed (${r.status})`);
       onImport(body as ImportedLeague);
+      setHasSavedLogin(!!(usePrivate && remember));
       setId("");
       setAddingAnother(false);
     } catch (e) {
@@ -255,6 +259,19 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
               {league.managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
+        )}
+        {league.provider === "espn" && (
+          <div className={`mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] ring-1 ${hasSavedLogin ? "bg-emerald-500/5 text-emerald-200 ring-emerald-500/20" : "bg-slate-800/50 text-slate-400 ring-slate-700"}`}>
+            {hasSavedLogin ? (
+              <>
+                <span>✓ ESPN login saved on this device, so rosters refresh automatically.</span>
+                <button onClick={() => { try { localStorage.removeItem(ESPN_AUTH_KEY); } catch { /* ignore */ } setHasSavedLogin(false); }}
+                  className="ml-auto shrink-0 underline hover:text-white">Forget</button>
+              </>
+            ) : (
+              <span>No ESPN login saved on this device. Public leagues don&apos;t need one; for a private league use “+ Add another league” → ESPN → one-tap connect.</span>
+            )}
+          </div>
         )}
         {league.notes.length > 0 && (
           <ul className="mt-3 space-y-0.5 text-[11px] text-amber-300/80">
@@ -328,7 +345,7 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
                 className="w-full rounded-md bg-slate-900 px-2 py-1.5 text-xs text-white ring-1 ring-slate-700 placeholder:text-slate-500" />
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-emerald-500" />
-                Remember on this device (stored only in this browser)
+                Remember on this device, so rosters keep refreshing (stored only in this browser; untick on a shared device)
               </label>
               <p className="text-slate-500">
                 These cookies are sent to ESPN once to read your league and are never stored on our server. They work like a
