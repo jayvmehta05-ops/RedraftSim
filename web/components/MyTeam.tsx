@@ -28,12 +28,14 @@ type TradeEval = BaseTrade & { partnerName?: string };
 /** Rest-of-season points per game: ESPN's projection when available, else this season's average. */
 const rosPpg = (p: RankedPlayer) => p.cur.espnRosPpg ?? (p.g26 > 0 ? p.cur.ppg26 : null);
 
-function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, live, loanTag }: {
+function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, live, loanTag, platformTag }: {
   slot?: string; x: Valued | null; dim?: boolean; selected?: boolean; onClick?: () => void; rosRank?: number; keeper?: boolean; locked?: boolean;
   /** this week's live points and game status (undefined until live scores load) */
   live?: LivePlayer;
   /** "YOURS · LOAN" / "LOAN from Team 5" when he's on a 1-week trade */
   loanTag?: string;
+  /** where the manager actually has him on ESPN/Sleeper when it differs from the best lineup */
+  platformTag?: { text: string; tone: "start" | "bench" };
 }) {
   if (!x) {
     return (
@@ -64,6 +66,7 @@ function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, l
             {hurt && <span className="shrink-0 rounded bg-red-500/20 px-1 text-[10px] font-bold text-red-300" title={[p.injury, p.injuryPart].filter(Boolean).join(": ")}>{statusLabel(p.injury)}</span>}
             {locked && <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 text-[10px] font-bold text-amber-300" title="Can't be traded right now"><IconLock className="h-2.5 w-2.5" />LOCKED</span>}
             {loanTag && <span className="shrink-0 rounded bg-sky-500/15 px-1 text-[10px] font-bold whitespace-nowrap text-sky-300" title="On a 1-week trade: trade ideas count him on his owner's team">{loanTag}</span>}
+            {platformTag && <span className={`shrink-0 rounded px-1 text-[10px] font-bold whitespace-nowrap ${platformTag.tone === "start" ? "bg-violet-500/15 text-violet-300" : "bg-amber-500/15 text-amber-300"}`} title="Where the manager has him in their real lineup this week">{platformTag.text}</span>}
             <Flags flags={p.flags.filter((f) => f !== "rookie")} notes={p.notes} />
           </div>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -232,6 +235,34 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
     return { slots: lineupSlots(viewing.roster, cfg), bench, total };
   }, [viewing, cfg]);
 
+  // The real lineup on the platform vs the best lineup: who's started over whom
+  const platformName = league.provider === "espn" ? "ESPN" : league.provider === "sleeper" ? "Sleeper" : null;
+  const lineupDiff = useMemo(() => {
+    if (!setLineup || !view || !platformName) return null;
+    const real = new Set(setLineup.map((p) => p.id));
+    const best = new Set(view.slots.flatMap((s) => (s.x ? [s.x.p.id] : [])));
+    const startedInstead = view.bench.map((x) => x.p).filter((p) => real.has(p.id)); // on our bench, starting for real
+    const sitting = view.slots.flatMap((s) => (s.x && !real.has(s.x.p.id) ? [s.x.p] : [])); // in our best lineup, benched for real
+    const pairs: { start: RankedPlayer; over: RankedPlayer | null }[] = startedInstead.map((p) => {
+      const i = sitting.findIndex((q) => q.pos === p.pos);
+      const over = i >= 0 ? sitting.splice(i, 1)[0] : sitting.length ? sitting.shift()! : null;
+      return { start: p, over };
+    });
+    return { real, best, pairs };
+  }, [setLineup, view, platformName]);
+  const platformTagFor = (p: RankedPlayer, inBest: boolean): { text: string; tone: "start" | "bench" } | undefined => {
+    if (!lineupDiff || !platformName) return undefined;
+    if (inBest && !lineupDiff.real.has(p.id)) return { text: `BENCHED on ${platformName}`, tone: "bench" };
+    if (!inBest && lineupDiff.real.has(p.id)) return { text: `STARTING on ${platformName}`, tone: "start" };
+    return undefined;
+  };
+  const whyOut = (p: RankedPlayer) => {
+    const l = liveWeek ? livePoints(p, liveWeek, cfg) : null;
+    if (l?.state === "bye") return "on bye";
+    if (p.injury && p.injury !== "Active") return p.injury === "Questionable" ? "questionable" : `${p.injury}${p.injuryPart ? `, ${p.injuryPart}` : ""}`;
+    return null;
+  };
+
   // Trade ideas for the clicked player, computed on demand
   const ideas = useMemo(() => {
     return (mode: Mode, player: RankedPlayer): TradeEval[] => {
@@ -280,6 +311,7 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
       <PlayerRow slot={slot} x={x} dim={dim} selected={!!x && selected === x.p.id} rosRank={x ? rosRanks.get(x.p.id) : undefined} keeper={keeper} locked={!!x && locked.has(x.p.id)}
         live={x ? liveFor(x.p) : undefined}
         loanTag={x ? loanTags.get(x.p.id) : undefined}
+        platformTag={x ? platformTagFor(x.p, !dim) : undefined}
         onClick={x ? () => setSelected(selected === x.p.id ? null : x.p.id) : undefined} />
       {x && selected === x.p.id && (
         <PlayerActions key={`${viewing.id}-${x.p.id}`} cfg={cfg} player={x.p}
@@ -365,6 +397,25 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
         {!tradesOpen ? "Trades are closed for the season, so this is a view of every roster." : isMine ? "Click one of your players to see what he'd bring back in a trade." : `Click any of ${viewing.name}'s players to see offers they might accept.`}
       </p>
 
+      {lineupDiff && lineupDiff.pairs.length > 0 && (
+        <div className="rounded-xl bg-violet-500/5 px-4 py-3 text-xs ring-1 ring-violet-500/20">
+          <div className="font-semibold text-white">{isMine ? "Your" : `${viewing.name}'s`} lineup on {platformName} this week</div>
+          <ul className="mt-1 space-y-0.5 text-slate-300">
+            {lineupDiff.pairs.map(({ start, over }) => {
+              const why = over ? whyOut(over) : null;
+              const startWhy = whyOut(start);
+              const deadSpot = !!startWhy && startWhy !== "questionable"; // starting someone who won't play
+              return (
+                <li key={start.id}>
+                  • {isMine ? "You're" : "They're"} starting <b className="text-white">{start.name}</b>{over ? <> over <b className="text-white">{over.name}</b>{why ? <span className="text-slate-400"> ({over.name.split(" ").slice(-1)[0]} is {why})</span> : null}</> : null}.
+                  {deadSpot && <span className="ml-1 font-semibold text-rose-300">⚠ {start.name.split(" ").slice(-1)[0]} is {startWhy}{isMine ? ": fix this in Start/Sit." : "."}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {isMine && <p className="mt-1 text-slate-400">Check Start/Sit for this week&apos;s call (it uses matchups, byes and injuries).</p>}
+        </div>
+      )}
       <div>
         <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">Best lineup</h3>
         <div className="overflow-hidden rounded-xl ring-1 ring-slate-800">
@@ -383,7 +434,7 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
 
       <p className="text-[11px] text-slate-500">
         Best lineup = the starters with the most projected points for the {horizonLabel}, under your league&apos;s roster slots.
-        It isn&apos;t a weekly start/sit call (matchups and byes aren&apos;t modeled).
+        It isn&apos;t a weekly start/sit call (matchups and byes aren&apos;t modeled).{lineupDiff ? ` Tags show where each player actually is in the lineup set on ${platformName}.` : ""}
         {viewing.unmatched > 0 && ` ${viewing.unmatched} rostered player${viewing.unmatched === 1 ? " isn't" : "s aren't"} shown (kickers, defenses or players outside our board).`}
         {" "}Wrong players? Refresh rosters in Trades or edit them in the league editor.
       </p>
