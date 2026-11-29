@@ -12,6 +12,7 @@ import { keepRosterEdits, keeperOn } from "@/lib/rosters";
 import { activeLoans, detectSwaps } from "@/lib/loans";
 import AccountButton from "./AccountButton";
 import Glide from "./Glide";
+import { SeasonBadge } from "./Seasonal";
 import { type SwipeTarget, useSwipePages } from "./useSwipePages";
 import BigBoard from "./BigBoard";
 import HelpPanel, { HelpButton } from "./HelpPanel";
@@ -303,7 +304,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     <div className="min-h-screen overflow-x-clip text-slate-200">
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3">
-          <Link href="/" aria-label="Home" className="shrink-0"><Logo className="h-8 w-8" /></Link>
+          <Link href="/" aria-label="Home" className="relative shrink-0"><Logo className="h-8 w-8" /><SeasonBadge compact className="absolute -right-1.5 -bottom-1 text-sm" /></Link>
           <div className="min-w-0">
             <h1 className="truncate text-[15px] font-bold leading-tight tracking-tight text-white sm:text-lg">
               Future <span className="text-emerald-400">Fantasy</span><span className="ml-2 hidden rounded-md bg-emerald-500/10 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 sm:inline">{TARGET} board</span>

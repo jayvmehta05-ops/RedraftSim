@@ -99,6 +99,14 @@ button { touch-action: manipulation; }
 /* Big blurred glows move on the GPU so scrolling stays smooth on phones */
 .ff-float, .ff-float-2, .ff-spin-slow, .ff-marquee { will-change: transform; }
 
+/* Seasonal falling leaves / snow / confetti (components/Seasonal.tsx) */
+@keyframes ff-fall {
+  0% { translate: 0 -40px; rotate: 0deg; }
+  100% { translate: var(--drift, 0px) calc(100% + 900px); rotate: var(--spin, 0deg); }
+}
+.ff-fall { animation: ff-fall 10s linear infinite; will-change: translate, rotate; }
+@media (prefers-reduced-motion: reduce) { .ff-season { display: none; } }
+
 /* Selection pill that glides between options (components/Glide.tsx) */
 .ff-glide { position: relative; isolation: isolate; }
 .ff-glide-pill { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }

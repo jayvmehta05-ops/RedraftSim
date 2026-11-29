@@ -7,6 +7,7 @@ import Counters from "@/components/landing/Counters";
 import FeatureTour from "@/components/landing/FeatureTour";
 import HeroHeadline from "@/components/landing/HeroHeadline";
 import Reveal from "@/components/landing/Reveal";
+import { SeasonBadge, SeasonalLayer } from "@/components/Seasonal";
 import TopCard, { type TopRow } from "@/components/landing/TopCard";
 import Waitlist from "@/components/landing/Waitlist";
 import { thumb } from "@/components/ui";
@@ -89,6 +90,8 @@ export default function Landing() {
             <div className="ff-float-2 absolute top-10 right-0 h-80 w-80 rounded-full bg-cyan-500/15 blur-3xl" />
             <div className="ff-float absolute bottom-0 left-1/3 h-64 w-64 rounded-full bg-fuchsia-500/10 blur-3xl" style={{ animationDelay: "-6s" }} />
           </div>
+          {/* Seasonal leaves / snow / confetti, chosen from today's date in the browser */}
+          <SeasonalLayer />
           <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-14 md:grid-cols-[1.15fr_1fr] md:pt-20 md:pb-20">
             <div className="ff-enter">
               {updated && (
@@ -100,6 +103,7 @@ export default function Landing() {
                   Live · updated {updated} · through {m.sourceSeason} Week {m.throughWeek}
                 </div>
               )}
+              <SeasonBadge className="ml-2 align-top" />
               <HeroHeadline target={TARGET} source={SOURCE} />
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <ContinueButton newLabel={`See the ${TARGET} board`}
