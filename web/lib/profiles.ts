@@ -98,15 +98,19 @@ const RULES: { re: RegExp; label: string; apply: (o: ProfileOverride) => void }[
 
 /** Plain-English description of how someone trades -> trade settings. Matched rules are shown to the user. */
 const TRADE_RULES: { re: RegExp; label: string; apply: (o: ProfileOverride) => void }[] = [
-  { re: /never trades?|won'?t trade|hates? trad|doesn'?t trade|inactive|hard to trade|stubborn/, label: "rarely trades", apply: (o) => { o.tradeOpenness = -2; } },
+  { re: /never trades?|rarely trades?|won'?t trade|hates? trad|doesn'?t trade|inactive|hard to trade|stubborn/, label: "rarely trades", apply: (o) => { o.tradeOpenness = -2; } },
   { re: /trades? (a lot|often|anything|everything|constantly)|loves? trad|active trader|easy to trade|trade[\s-]happy|always trading/, label: "trades often", apply: (o) => { o.tradeOpenness = 2; } },
-  { re: /fleece|lopsided|has to win|needs? to win|wants? to win|hard bargain|lowball|rip(s)? (you|people) off|shark/, label: "needs to win the trade", apply: (o) => { o.tradeWin = 2; } },
+  { re: /fleece|lopsided|has to win|needs? to win|wants? to win|tries to win|hard bargain|lowball|rip(s)? (you|people) off|shark|only accepts? (clear |big )?upgrades/, label: "needs to win the trade", apply: (o) => { o.tradeWin = 2; } },
+  { re: /stingiest|very stingy|extremely stingy/, label: "very stingy", apply: (o) => { o.tradeWin = 2; o.tradeOpenness = Math.min(o.tradeOpenness, -1); } },
+  { re: /(?<!very |extremely )\bstingy\b/, label: "stingy", apply: (o) => { o.tradeWin = Math.max(o.tradeWin ?? 0, 1.5); o.tradeOpenness = Math.min(o.tradeOpenness, -0.5); } },
+  { re: /accepts? (almost |just about |pretty much )?anything|easiest|pushover|easy (partner|to deal)/, label: "accepts almost anything", apply: (o) => { o.tradeOpenness = 2; o.tradeWin = -1.5; } },
+  { re: /makes? bad trades|accepted bad|bad trader/, label: "makes bad trades", apply: (o) => { o.tradeWin = Math.min(o.tradeWin ?? 0, -1); } },
   { re: /\bfair\b|reasonable|win[\s-]win|easy going|easygoing|generous|nice guy/, label: "takes fair deals", apply: (o) => { o.tradeWin = -1; } },
   { re: /big names?|stars?|name value|brand|loves? (big|famous)|adp|draft (spot|position|capital)/, label: "sold on big names", apply: (o) => { o.nameValue = 2; } },
   { re: /only cares about (the )?(lineup|points|stats|numbers)|analytics|spreadsheet|by the numbers|sharp/, label: "only cares about lineup points", apply: (o) => { o.nameValue = 0.3; } },
   { re: /2[\s-]?for[\s-]?1|two[\s-]for[\s-]one|consolidat|package|quality over quantity/, label: "likes consolidating (2-for-1s)", apply: (o) => { o.packages = 1; } },
   { re: /\bdepth\b|quantity|more players|bodies/, label: "wants depth back", apply: (o) => { o.packages = -1; } },
-  { re: /even trades?|1[\s-]?for[\s-]?1|one[\s-]for[\s-]one|2[\s-]?for[\s-]?2|two[\s-]for[\s-]two|(doesn'?t|don'?t|won'?t|hates?) (want to |like to )?drop|no drops/, label: "only even trades (no drops)", apply: (o) => { o.evenOnly = true; } },
+  { re: /only (does |likes |wants |takes )?(even|1[\s-]?for[\s-]?1|2[\s-]?for[\s-]?2)|even trades only|(doesn'?t|don'?t|won'?t|hates?) (want to |like to |have to )?drop|no drops/, label: "only even trades (no drops)", apply: (o) => { o.evenOnly = true; } },
   ...(["QB", "RB", "WR", "TE"] as Pos[]).flatMap((pos) => {
     const w = POS_WORDS[pos];
     return [

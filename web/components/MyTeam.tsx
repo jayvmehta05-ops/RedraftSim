@@ -11,6 +11,7 @@ import { POSITIONS } from "@/lib/types";
 import { IconLock, IconUnlock } from "./icons";
 import { TradeCard, tradeKey } from "./TradeAssistant";
 import { LoanControls } from "./Loans";
+import TradeReportSheet from "./TradeReportSheet";
 import { afterLoans } from "@/lib/loans";
 import { type LivePlayer, livePoints, useLiveWeek } from "@/lib/live";
 import { statusLabel } from "@/lib/weekly";
@@ -105,10 +106,10 @@ function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, l
 }
 
 /** Actions for a clicked player: trade for them (or a 1-week trade), or shop your own player. */
-function PlayerActions({ loanControls, onRate, cfg, player, owner, isMine, weekTrades, weeksLeft, onOpenEditor, ideas, isLocked, onToggleLock, tradesOpen }: {
+function PlayerActions({ loanControls, onRate, onReport, cfg, player, owner, isMine, weekTrades, weeksLeft, onOpenEditor, ideas, isLocked, onToggleLock, tradesOpen }: {
   /** "He's mine (1-week loan)" / "On loan from…" (leagues with 1-week trades) */
   loanControls?: React.ReactNode;
-  onRate: (t: TradeEval, r: Rating) => void; cfg: LeagueConfig; player: RankedPlayer; owner: LeagueTeam; isMine: boolean; weekTrades: boolean; weeksLeft: number; onOpenEditor: () => void;
+  onRate: (t: TradeEval, r: Rating) => void; onReport: (t: TradeEval) => void; cfg: LeagueConfig; player: RankedPlayer; owner: LeagueTeam; isMine: boolean; weekTrades: boolean; weeksLeft: number; onOpenEditor: () => void;
   ideas: (mode: Mode) => TradeEval[]; isLocked: boolean; onToggleLock: () => void; tradesOpen: boolean;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -158,7 +159,7 @@ function PlayerActions({ loanControls, onRate, cfg, player, owner, isMine, weekT
             {longShot && <p className="text-xs text-amber-300">Nothing here is likely to be accepted. These are the closest offers, so you can see the gap.</p>}
             <div className="grid gap-3 md:grid-cols-2">
               {results.map((t) => (
-                <TradeCard key={tradeKey(t)} t={t} cfg={cfg} onRate={(r) => onRate(t, r)} partnerName={mode === "shop" ? (t.partnerName ?? "Team") : owner.name}
+                <TradeCard key={tradeKey(t)} t={t} cfg={cfg} onRate={(r) => onRate(t, r)} onReport={mode === "week" ? undefined : () => onReport(t)} partnerName={mode === "shop" ? (t.partnerName ?? "Team") : owner.name}
                   note={mode === "week" ? "1-week trade: values are this week's projected points, and everyone goes back after the week." : undefined} />
               ))}
             </div>
@@ -186,6 +187,7 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
   // Rosters as they'll be once 1-week loans end (trade ideas); 1-week trades use this week's rosters
   const loans = league.rules?.loans;
   const tuningForTrades = league.rules?.tradeTuning;
+  const [reportFor, setReportFor] = useState<TradeEval | null>(null); // trade whose full report is open
   const tradeTeams = useMemo(() => boostMine(afterLoans(teams, loans), myManager, tuningForTrades), [teams, loans, myManager, tuningForTrades]);
   const leans = useMemo(() => new Map(leaguemates.map((l) => [l.managerId, l])), [leaguemates]);
   const locked = useMemo(() => lockedSet(league), [league]);
@@ -282,7 +284,8 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
       {x && selected === x.p.id && (
         <PlayerActions key={`${viewing.id}-${x.p.id}`} cfg={cfg} player={x.p}
           loanControls={league.rules?.weekTrades && myManager ? <LoanControls player={x.p} holderId={viewing.id} myManager={myManager} league={league} week={week} onLeagueEdit={onLeagueEdit} /> : undefined}
-          onRate={(t, r) => { onLeagueEdit(applyTradeRating(league, t, r)); reportTradeRating(t, r, league.provider); }} owner={viewing} isMine={isMine}
+          onRate={(t, r) => { onLeagueEdit(applyTradeRating(league, t, r)); reportTradeRating(t, r, league.provider); }}
+          onReport={(t) => setReportFor(t)} owner={viewing} isMine={isMine}
           weekTrades={!!league.rules?.weekTrades} weeksLeft={weeksLeft} onOpenEditor={onOpenEditor}
           isLocked={locked.has(x.p.id)} onToggleLock={() => onLeagueEdit(toggleLock(league, x.p.id))} tradesOpen={tradesOpen}
           ideas={(m) => ideas(m, x.p)} />
@@ -384,6 +387,17 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
         {viewing.unmatched > 0 && ` ${viewing.unmatched} rostered player${viewing.unmatched === 1 ? " isn't" : "s aren't"} shown (kickers, defenses or players outside our board).`}
         {" "}Wrong players? Refresh rosters in Trades or edit them in the league editor.
       </p>
+      {reportFor && myManager && (() => {
+        const pt = tradeTeams.find((x) => x.id === reportFor.partnerId);
+        if (!pt) return null;
+        return (
+          <TradeReportSheet onClose={() => setReportFor(null)} ctx={{
+            t: reportFor, cfg, league, myId: myManager, teams: tradeTeams,
+            partner: { id: pt.id, name: pt.name, roster: pt.roster, lean: leans.get(pt.id) },
+            weeksLeft, week, tuning: tuningForTrades,
+          }} />
+        );
+      })()}
     </section>
   );
 }

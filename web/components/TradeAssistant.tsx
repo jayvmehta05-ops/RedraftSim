@@ -14,6 +14,7 @@ import { lockedSet, resolveRoster, toggleLock, unmatchedCount } from "@/lib/rost
 import { afterLoans } from "@/lib/loans";
 import { PosBadge, fmt } from "./ui";
 import RateTrade, { applyTradeRating, reportTradeRating } from "./RateTrade";
+import TradeReportSheet from "./TradeReportSheet";
 import { type Rating, boostMine, describeTuning } from "@/lib/tradeTuning";
 
 interface Props {
@@ -27,6 +28,8 @@ interface Props {
   keeper: boolean;
   /** false once the league's trade deadline (or the playoffs) has passed */
   tradesOpen: boolean;
+  /** last NFL week with complete stats (the current week is the next one) */
+  throughWeek?: number;
   onOpenSettings: () => void;
   onLeagueRefreshed: (l: ImportedLeague) => void;
   onChooseManager: (id: string | null) => void;
@@ -154,7 +157,7 @@ export function LineupDiff({ t, cfg }: { t: TradeEval; cfg: LeagueConfig }) {
 /** Stable identity for a trade idea (so a rated card keeps its state when the list re-sorts). */
 export const tradeKey = (t: TradeEval) => `${t.partnerId}:${t.give.map((p) => p.id).sort().join(",")}>${t.get.map((p) => p.id).sort().join(",")}`;
 
-export function TradeCard({ t, partnerName, onAnalyze, note, cfg, onRate }: { t: TradeEval; partnerName: string; onAnalyze?: () => void; note?: string; cfg?: LeagueConfig; onRate?: (r: Rating) => void }) {
+export function TradeCard({ t, partnerName, onAnalyze, note, cfg, onRate, onReport }: { t: TradeEval; partnerName: string; onAnalyze?: () => void; note?: string; cfg?: LeagueConfig; onRate?: (r: Rating) => void; onReport?: () => void }) {
   const a = acceptLabel(t.accept);
   const pct = (x: number, base: number) => `${x >= 0 ? "+" : ""}${((x / Math.max(base, 1)) * 100).toFixed(1)}%`;
   return (
@@ -189,7 +192,10 @@ export function TradeCard({ t, partnerName, onAnalyze, note, cfg, onRate }: { t:
         </details>
       )}
       {note && <p className="mt-2 text-[11px] text-amber-300/90">{note}</p>}
-      {onAnalyze && <button onClick={onAnalyze} className="mt-2 py-1.5 text-xs font-semibold text-emerald-400 hover:underline">Tweak in the analyzer →</button>}
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {onReport && <button onClick={onReport} className="rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25">Full report: accept, counter or decline?</button>}
+        {onAnalyze && <button onClick={onAnalyze} className="py-1.5 text-xs font-semibold text-emerald-400 hover:underline">Tweak in the analyzer →</button>}
+      </div>
       {onRate && <RateTrade t={t} onRate={onRate} />}
     </div>
   );
@@ -207,7 +213,8 @@ function Empty({ title, body, action, error }: { title: string; body: string; ac
   );
 }
 
-export default function TradeAssistant({ board, cfg, league, myManager, leaguemates, weeksLeft, keeper, tradesOpen, onOpenSettings, onChooseManager, onOpenEditor, onRefresh, onLeagueEdit, refreshing, refreshError }: Props) {
+export default function TradeAssistant({ board, cfg, league, myManager, leaguemates, weeksLeft, keeper, tradesOpen, onOpenSettings, onChooseManager, onOpenEditor, onRefresh, onLeagueEdit, refreshing, refreshError, throughWeek }: Props) {
+  const [reportFor, setReportFor] = useState<TradeEval | null>(null); // the trade whose full report is open
   const [picked, setHorizon] = useState<Horizon>("ros");
   const horizon: Horizon = keeper ? (weeksLeft > 0 ? picked : "both") : "ros"; // offseason keeper leagues look ahead
   const [partnerId, setPartnerId] = useState<string | null>(null);
@@ -283,6 +290,15 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
         </select>} />;
   }
 
+  // The full trade report for the chosen trade (sheet)
+  const reportPartner = reportFor ? partners.find((p) => p.id === reportFor.partnerId) : undefined;
+  const reportSheet = reportFor && reportPartner && league && myManager ? (
+    <TradeReportSheet onClose={() => setReportFor(null)} ctx={{
+      t: reportFor, cfg, league, myId: myManager, teams, partner: reportPartner, weeksLeft,
+      week: (throughWeek ?? 0) + 1, tuning,
+    }} />
+  ) : null;
+
   // ------------------------------------------------------------------ analyzer
   const partner = partners.find((p) => p.id === partnerId) ?? null;
   const giveP = me.roster.filter((x) => give.has(x.p.id) && !locked.has(x.p.id)).map((x) => x.p);
@@ -355,7 +371,7 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {suggestions.map((t) => (
-              <TradeCard key={tradeKey(t)} t={t} cfg={cfg} partnerName={names.get(t.partnerId) ?? "Team"} onAnalyze={() => openInAnalyzer(t)} onRate={(r) => rate(t, r)} />
+              <TradeCard key={tradeKey(t)} t={t} cfg={cfg} partnerName={names.get(t.partnerId) ?? "Team"} onAnalyze={() => openInAnalyzer(t)} onRate={(r) => rate(t, r)} onReport={() => setReportFor(t)} />
             ))}
           </div>
         )}
@@ -413,11 +429,14 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
                 custom.theirGain > 0 ? "This helps them more than you." : "This makes both lineups worse."}
               {" "}Values are {horizon === "ros" ? `rest-of-${SOURCE} points (${weeksLeft} weeks left)` : `${horizonLabel(horizon)} points`} for each team&apos;s best starting lineup, plus bench depth (your first backup at each position counts most).
             </p>
-            <div className="sm:col-span-3"><DepthNote t={custom} /><LineupDiff t={custom} cfg={cfg} /></div>
+            <div className="sm:col-span-3"><DepthNote t={custom} /><LineupDiff t={custom} cfg={cfg} />
+              <button onClick={() => setReportFor(custom)} className="mt-3 rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25">Full report: accept, counter or decline?</button>
+            </div>
           </div>
         )}
       </div>
       </>)}
+      {reportSheet}
     </section>
   );
 }

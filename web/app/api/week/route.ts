@@ -43,6 +43,18 @@ export async function GET() {
     const byId = new Map(sched.settings.proTeams.map((t) => [t.id, t]));
     const abbr = (id: number) => { const a = (byId.get(id)?.abbrev ?? "").toUpperCase(); return ABBR[a] ?? a; };
     const teams: WeekData["teams"] = {};
+    // Every team's remaining schedule (week -> opponent, "@OPP" when away, or "BYE"), for byes and playoff matchups
+    const upcoming: NonNullable<WeekData["upcoming"]> = {};
+    for (const t of sched.settings.proTeams) {
+      if (!t.id) continue;
+      const rows: Record<string, string> = {};
+      for (let w = week; w <= 18; w++) {
+        const g = t.proGamesByScoringPeriod?.[String(w)]?.[0];
+        if (g) rows[w] = g.homeProTeamId === t.id ? abbr(g.awayProTeamId) : `@${abbr(g.homeProTeamId)}`;
+        else if (t.byeWeek === w) rows[w] = "BYE";
+      }
+      upcoming[abbr(t.id)] = rows;
+    }
     for (const t of sched.settings.proTeams) {
       if (!t.id) continue; // id 0 = free agents
       const game = t.proGamesByScoringPeriod?.[String(week)]?.[0];
@@ -69,7 +81,7 @@ export async function GET() {
       if (proj?.stats) for (const [id, key] of Object.entries(STAT_IDS)) line[STAT_KEYS.indexOf(key)] = Math.round((proj.stats[id] ?? 0) * 100) / 100;
       players[String(p.id)] = { team: abbr(p.proTeamId), inj: p.injuryStatus && p.injuryStatus !== "ACTIVE" ? p.injuryStatus : null, proj: proj ? line : null };
     }
-    const body: WeekData = { season, week, offseason: false, generatedAt: new Date().toISOString(), teams, players };
+    const body: WeekData = { season, week, offseason: false, generatedAt: new Date().toISOString(), teams, players, upcoming };
     return Response.json(body, { headers: cache(1800) });
   } catch (e) {
     console.warn("[week]", e instanceof Error ? e.message : e);

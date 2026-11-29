@@ -17,6 +17,8 @@ export interface WeekData {
   teams: Record<string, { opp: string | null; home: boolean; kickoff: number | null; bye: boolean }>;
   /** keyed by ESPN player id; proj is a stat line in STAT_KEYS order */
   players: Record<string, { team: string; inj: string | null; proj: number[] | null }>;
+  /** team -> remaining weeks: "DAL" (home vs), "@DAL" (away at) or "BYE" */
+  upcoming?: Record<string, Record<string, string>>;
 }
 
 export interface WeeklyPlayer {
