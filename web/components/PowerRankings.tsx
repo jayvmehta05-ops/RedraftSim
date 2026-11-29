@@ -51,7 +51,7 @@ export default function PowerRankings({ board, cfg, league, myManager, weeksLeft
           const sorted = POSITIONS.map((p) => [p, r.strengths[p]] as const).sort((a, b) => b[1] - a[1]);
           const [bestPos, worstPos] = [sorted[0], sorted[sorted.length - 1]];
           return (
-            <div key={r.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-800/70 px-4 py-3 last:border-0 ${r.id === myManager ? "bg-emerald-500/10" : "bg-slate-950"}`}>
+            <div key={r.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-800/70 px-3 py-3 last:border-0 sm:gap-x-4 sm:px-4 ${r.id === myManager ? "bg-emerald-500/10" : "bg-slate-950"}`}>
               <div className="w-8 text-center text-xl font-black tabular-nums text-white">{r.rank}</div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -65,12 +65,13 @@ export default function PowerRankings({ board, cfg, league, myManager, weeksLeft
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-[11px]">
+              {/* phones: the strength chips get their own line so team names have room */}
+              <div className="order-last flex basis-full items-center gap-1.5 pl-11 text-[11px] sm:order-none sm:basis-auto sm:pl-0">
                 <PosBadge pos={bestPos[0]} /><span className="text-emerald-300">{bestPos[1] >= 0 ? "+" : ""}{(bestPos[1] * 100).toFixed(0)}%</span>
                 <PosBadge pos={worstPos[0]} /><span className="text-rose-300">{(worstPos[1] * 100).toFixed(0)}%</span>
               </div>
               <div className="hidden w-40 truncate text-[11px] text-slate-400 sm:block">Best: <span className="text-slate-200">{r.best?.name ?? "—"}</span></div>
-              <div className="w-20 text-right text-sm font-bold tabular-nums text-white">{fmt(r.total, 0)}<div className="text-[10px] font-normal text-slate-500">proj. pts</div></div>
+              <div className="w-16 text-right text-sm font-bold tabular-nums text-white sm:w-20">{fmt(r.total, 0)}<div className="text-[10px] font-normal text-slate-500">proj. pts</div></div>
             </div>
           );
         })}

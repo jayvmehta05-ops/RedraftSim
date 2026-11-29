@@ -23,8 +23,20 @@ const KINDS: { v: Kind; label: string }[] = [
 ];
 
 /** Floating "Feedback" button + form: 0-10 recommend score, category, comment, optional email. */
-export default function FeedbackButton({ context, inline = false }: { context?: Record<string, string>; inline?: boolean }) {
-  const [open, setOpen] = useState(false);
+export default function FeedbackButton({ context, inline = false, link = false, open: openProp, onOpenChange, className = "" }: {
+  context?: Record<string, string>;
+  /** a small icon button (header) */
+  inline?: boolean;
+  /** a plain "Send feedback" text link (footers) */
+  link?: boolean;
+  /** controlled: opened from elsewhere (e.g. the phone "More" menu); no trigger is drawn */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
+  className?: string;
+}) {
+  const [openState, setOpenState] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : openState;
+  const setOpen = (v: boolean) => { if (controlled) onOpenChange?.(v); else setOpenState(v); };
   const [score, setScore] = useState<number | null>(null);
   const [kind, setKind] = useState<Kind>("general");
   const [message, setMessage] = useState("");
@@ -48,7 +60,9 @@ export default function FeedbackButton({ context, inline = false }: { context?: 
 
   return (
     <>
-      {inline ? (
+      {controlled ? null : link ? (
+        <button onClick={() => { setOpen(true); setState("idle"); }} className={className || "hover:text-slate-300"}>Send feedback</button>
+      ) : inline ? (
         <button onClick={() => { setOpen(true); setState("idle"); }} aria-label="Send feedback"
           className="flex shrink-0 items-center rounded-lg bg-slate-900 p-2 text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>

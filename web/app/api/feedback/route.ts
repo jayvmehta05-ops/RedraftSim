@@ -84,6 +84,8 @@ export async function POST(request: Request) {
   const score = b.score == null || b.score === "" || !Number.isFinite(scoreNum) ? null : Math.max(0, Math.min(maxScore, Math.round(scoreNum)));
   const message = typeof b.message === "string" ? b.message.trim().slice(0, 2000) : "";
   if (kind === "error" && !message) return Response.json({ error: "Missing error message" }, { status: 400 });
+  // Older pages still send bare "Script error." reports (a cross-site script failed, details hidden): drop them
+  if (kind === "error" && /^Error: Script error\.?(\n|$)/i.test(message)) return Response.json({ ok: true });
   const emailRaw = typeof b.email === "string" ? b.email.trim().slice(0, 120) : "";
   const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
   if (!message && score == null) return Response.json({ error: "Add a score or a comment." }, { status: 400 });

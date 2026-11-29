@@ -31,13 +31,13 @@ function Row({ slot, w, started, locked, tossUp, dim }: {
   const img = thumb(w.p.headshot, 64);
   const st = statusLabel(w.status);
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-800/70 px-4 py-2.5 last:border-0 ${dim ? "bg-slate-950/60" : "bg-slate-950"}`}>
-      <span className="w-12 text-[11px] font-bold text-slate-400">{slot}</span>
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-800/70 px-3 py-2.5 last:border-0 sm:gap-x-3 sm:px-4 ${dim ? "bg-slate-950/60" : "bg-slate-950"}`}>
+      <span className="w-9 text-[11px] font-bold text-slate-400 sm:w-12">{slot}</span>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt="" loading="lazy" className={`h-8 w-8 shrink-0 rounded-full bg-slate-800 object-cover ${w.source === "out" ? "opacity-40 grayscale" : ""}`} />
-        ) : <span className="h-8 w-8 shrink-0 rounded-full bg-slate-800" />}
+          <img src={img} alt="" loading="lazy" className={`hidden h-8 w-8 shrink-0 rounded-full bg-slate-800 object-cover sm:block ${w.source === "out" ? "opacity-40 grayscale" : ""}`} />
+        ) : <span className="hidden h-8 w-8 shrink-0 rounded-full bg-slate-800 sm:block" />}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`truncate font-semibold ${dim || w.source === "out" ? "text-slate-400" : "text-white"}`}>{w.p.name}</span>
@@ -45,13 +45,16 @@ function Row({ slot, w, started, locked, tossUp, dim }: {
             {locked && <span className="rounded bg-slate-700/60 px-1 text-[10px] font-bold text-slate-300" title="His game has started, so he can't be moved">LOCKED</span>}
             {started === true && !locked && <span className="text-[10px] font-semibold text-emerald-400" title="In your lineup on your platform">✓ set</span>}
           </div>
-          <div className="text-[11px] text-slate-400"><Matchup w={w} /></div>
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span className="sm:hidden"><PosBadge pos={w.p.pos} /></span>
+            <span className="min-w-0 truncate"><Matchup w={w} /></span>
+          </div>
           {tossUp && <div className="mt-0.5 text-[11px] text-amber-300">Toss-up with {tossUp.p.name} ({fmt(tossUp.pts)})</div>}
           {!dim && w.source === "out" && !locked && <div className="mt-0.5 text-[11px] font-semibold text-rose-300">{w.bye ? "On bye" : "Ruled out"} and no one on your bench can fill this spot: check Waivers</div>}
         </div>
       </div>
-      <PosBadge pos={w.p.pos} />
-      <div className="w-16 text-right">
+      <span className="hidden sm:inline"><PosBadge pos={w.p.pos} /></span>
+      <div className="w-14 text-right sm:w-16">
         <div className={`text-base font-bold tabular-nums ${w.source === "out" ? "text-slate-600" : "text-white"}`}>{fmt(w.pts)}</div>
         <div className="text-[10px] text-slate-500">{w.source === "estimate" ? "est. pts" : "proj. pts"}</div>
       </div>

@@ -7,6 +7,7 @@ import Counters from "@/components/landing/Counters";
 import FeatureTour from "@/components/landing/FeatureTour";
 import HeroHeadline from "@/components/landing/HeroHeadline";
 import Reveal from "@/components/landing/Reveal";
+import FeedbackButton from "@/components/Feedback";
 import { SeasonBadge, SeasonalLayer } from "@/components/Seasonal";
 import TopCard, { type TopRow } from "@/components/landing/TopCard";
 import Waitlist from "@/components/landing/Waitlist";
@@ -260,6 +261,7 @@ export default function Landing() {
           <Link href="/accuracy" className="hover:text-slate-300">Accuracy</Link>
           <Link href="/privacy" className="hover:text-slate-300">Privacy</Link>
           <Link href="/terms" className="hover:text-slate-300">Terms</Link>
+          <FeedbackButton link context={{ page: "home" }} />
           <span className="w-full text-slate-600 sm:ml-auto sm:w-auto">Not affiliated with or endorsed by the NFL, ESPN, Sleeper or Yahoo.</span>
         </div>
       </footer>

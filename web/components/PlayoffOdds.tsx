@@ -122,17 +122,17 @@ function OddsView({ res, myManager, leagueName }: { res: Odds; myManager: string
       )}
 
       <div className="overflow-x-auto rounded-xl ring-1 ring-slate-800">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full text-sm sm:min-w-[720px]">
           <thead className="bg-slate-900 text-[11px] text-slate-400 uppercase">
             <tr>
-              <th className="px-4 py-2 text-left font-semibold">Team</th>
+              <th className="px-3 py-2 text-left font-semibold sm:px-4">Team</th>
               <th className="px-2 py-2 text-right font-semibold">Record</th>
-              <th className="px-2 py-2 text-right font-semibold" title="Average final record across the simulations">Proj.</th>
+              <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell" title="Average final record across the simulations">Proj.</th>
               <th className="px-2 py-2 text-right font-semibold">Playoffs</th>
-              {hasByes && <th className="px-2 py-2 text-right font-semibold">Bye</th>}
-              <th className="px-2 py-2 text-right font-semibold">#1 seed</th>
-              <th className="px-2 py-2 text-right font-semibold">Title</th>
-              <th className="px-4 py-2 text-left font-semibold" title="Chance of finishing at each seed, 1 on the left">Seed range</th>
+              {hasByes && <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Bye</th>}
+              <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">#1 seed</th>
+              <th className="px-3 py-2 text-right font-semibold sm:px-2">Title</th>
+              <th className="hidden px-4 py-2 text-left font-semibold sm:table-cell" title="Chance of finishing at each seed, 1 on the left">Seed range</th>
             </tr>
           </thead>
           <tbody>
@@ -142,16 +142,16 @@ function OddsView({ res, myManager, leagueName }: { res: Odds; myManager: string
               const maxSeed = Math.max(...t.seeds);
               return (
                 <tr key={t.id} className={`border-t border-slate-800/70 ${t.id === myManager ? "bg-emerald-500/10" : "bg-slate-950"}`}>
-                  <td className="max-w-[12rem] truncate px-4 py-2.5 font-semibold text-white">
+                  <td className="max-w-[9rem] truncate px-3 py-2.5 font-semibold text-white sm:max-w-[12rem] sm:px-4">
                     {t.name}{t.id === myManager && <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-300">YOU</span>}
                   </td>
                   <td className="px-2 py-2.5 text-right tabular-nums text-slate-300">{t.wins}-{t.losses}{t.ties ? `-${t.ties}` : ""}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-slate-400">{t.projWins.toFixed(1)}-{(totalGames - t.projWins).toFixed(1)}</td>
+                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{t.projWins.toFixed(1)}-{(totalGames - t.projWins).toFixed(1)}</td>
                   <td className={`px-2 py-2.5 text-right font-bold tabular-nums ${pctTone(t.playoff)}`}>{pct(t.playoff)}</td>
-                  {hasByes && <td className="px-2 py-2.5 text-right tabular-nums text-slate-300">{pct(t.bye)}</td>}
-                  <td className="px-2 py-2.5 text-right tabular-nums text-slate-300">{pct(t.topSeed)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-slate-300">{pct(t.title)}</td>
-                  <td className="px-4 py-2.5">
+                  {hasByes && <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-300 sm:table-cell">{pct(t.bye)}</td>}
+                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-300 sm:table-cell">{pct(t.topSeed)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-300 sm:px-2">{pct(t.title)}</td>
+                  <td className="hidden px-4 py-2.5 sm:table-cell">
                     <div className="flex h-6 items-end gap-px" aria-label="Seed distribution">
                       {t.seeds.map((v, k) => (
                         <span key={k} title={`Seed ${k + 1}: ${pct(v)}`} style={{ height: `${Math.max(2, (v / Math.max(0.01, maxSeed)) * 100)}%` }}

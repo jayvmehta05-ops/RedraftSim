@@ -227,7 +227,7 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
           <div className="mb-1 flex items-center font-semibold text-slate-300">
             Your opponents
             {onOpenEditor && (
-              <button onClick={onOpenEditor} className="ml-auto text-[11px] font-semibold text-emerald-400 hover:underline">
+              <button onClick={onOpenEditor} className="ml-auto py-1.5 text-[11px] font-semibold text-emerald-400 hover:underline">
                 {leaguemates.length ? "Describe / edit leaguemates" : "Use your real leaguemates →"}
               </button>
             )}

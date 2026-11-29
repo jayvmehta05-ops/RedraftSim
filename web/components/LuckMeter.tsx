@@ -81,16 +81,16 @@ export default function LuckMeter({ league, myManager, onRefresh, refreshing }: 
       )}
 
       <div className="overflow-x-auto rounded-xl ring-1 ring-slate-800">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full text-sm sm:min-w-[640px]">
           <thead className="bg-slate-900 text-[11px] text-slate-400 uppercase">
             <tr>
-              <th className="px-4 py-2 text-left font-semibold">Team</th>
+              <th className="px-3 py-2 text-left font-semibold sm:px-4">Team</th>
               <th className="px-2 py-2 text-right font-semibold">Record</th>
-              <th className="px-2 py-2 text-right font-semibold">All-play</th>
+              <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell">All-play</th>
               <th className="px-2 py-2 text-right font-semibold" title="Wins your weekly scores earned on average">Exp. wins</th>
               <th className="px-2 py-2 text-left font-semibold">Luck</th>
-              <th className="px-2 py-2 text-right font-semibold" title="Points scored (rank)">PF</th>
-              <th className="px-4 py-2 text-right font-semibold" title="Points against (rank: 1 = toughest schedule)">PA</th>
+              <th className="hidden px-2 py-2 text-right font-semibold sm:table-cell" title="Points scored (rank)">PF</th>
+              <th className="hidden px-4 py-2 text-right font-semibold sm:table-cell" title="Points against (rank: 1 = toughest schedule)">PA</th>
             </tr>
           </thead>
           <tbody>
@@ -98,25 +98,25 @@ export default function LuckMeter({ league, myManager, onRefresh, refreshing }: 
               const w = (Math.abs(r.luck) / maxLuck) * 50;
               return (
                 <tr key={r.id} className={`border-t border-slate-800/70 ${r.id === myManager ? "bg-emerald-500/10" : "bg-slate-950"}`}>
-                  <td className="max-w-[12rem] truncate px-4 py-2.5 font-semibold text-white">
+                  <td className="max-w-[8rem] truncate px-3 py-2.5 font-semibold text-white sm:max-w-[12rem] sm:px-4">
                     {r.name}{r.id === myManager && <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-300">YOU</span>}
                   </td>
                   <td className="px-2 py-2.5 text-right tabular-nums text-slate-200">{rec(r.wins, r.losses, r.ties)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-slate-400">{rec(r.allPlay.wins, r.allPlay.losses, r.allPlay.ties)}</td>
+                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{rec(r.allPlay.wins, r.allPlay.losses, r.allPlay.ties)}</td>
                   <td className="px-2 py-2.5 text-right tabular-nums text-slate-400">{fmt(r.expectedWins, 1)}</td>
                   <td className="px-2 py-2.5">
                     <div className="flex items-center gap-2">
-                      <div className="relative h-1.5 w-24 shrink-0 rounded-full bg-slate-800" aria-hidden>
+                      <div className="relative h-1.5 w-12 shrink-0 rounded-full bg-slate-800 sm:w-24" aria-hidden>
                         <span className="absolute top-0 left-1/2 h-1.5 w-px bg-slate-600" />
                         <span className={`absolute top-0 h-1.5 rounded-full ${r.luck >= 0 ? "left-1/2 bg-emerald-400" : "right-1/2 bg-rose-400"}`} style={{ width: `${w}%` }} />
                       </div>
                       <span className={`text-xs font-semibold tabular-nums ${r.luck >= 0.5 ? "text-emerald-300" : r.luck <= -0.5 ? "text-rose-300" : "text-slate-400"}`}>
-                        {r.luck >= 0 ? "+" : ""}{fmt(r.luck, 1)} <span className="font-normal text-slate-500">{luckLabel(r.luck)}</span>
+                        {r.luck >= 0 ? "+" : ""}{fmt(r.luck, 1)} <span className="hidden font-normal text-slate-500 sm:inline">{luckLabel(r.luck)}</span>
                       </span>
                     </div>
                   </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums text-slate-400">{fmt(r.pointsFor, 0)} <span className="text-[10px] text-slate-600">#{r.pfRank}</span></td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-400">{fmt(r.pointsAgainst, 0)} <span className="text-[10px] text-slate-600">#{r.paRank}</span></td>
+                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsFor, 0)} <span className="text-[10px] text-slate-600">#{r.pfRank}</span></td>
+                  <td className="hidden px-4 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsAgainst, 0)} <span className="text-[10px] text-slate-600">#{r.paRank}</span></td>
                 </tr>
               );
             })}

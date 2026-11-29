@@ -46,7 +46,7 @@ export default function Waivers({ board, cfg, league, myManager, weeksLeft, keep
         <HorizonToggle horizon={horizon} setHorizon={setHorizon} keeper={keeper} />
         <div className="flex rounded-lg bg-slate-950 p-1 ring-1 ring-slate-800">
           {(["ALL", ...POSITIONS] as const).map((f) => (
-            <button key={f} onClick={() => setPos(f)} className={`rounded-md px-2.5 py-1 text-xs font-semibold ${pos === f ? "bg-slate-700 text-white" : "text-slate-400"}`}>{f}</button>
+            <button key={f} onClick={() => setPos(f)} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${pos === f ? "bg-slate-700 text-white" : "text-slate-400"}`}>{f}</button>
           ))}
         </div>
       </div>

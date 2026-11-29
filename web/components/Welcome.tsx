@@ -56,7 +56,7 @@ export default function Welcome({ onImport, onMock, onLive, onHelp }: { onImport
         ))}
       </div>
       {onHelp && (
-        <button onClick={onHelp} className="mt-3 text-xs font-semibold text-emerald-300 hover:text-emerald-200">
+        <button onClick={onHelp} className="mt-2 py-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200">
           New here? See what every tab does →
         </button>
       )}

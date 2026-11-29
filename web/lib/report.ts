@@ -11,6 +11,8 @@ export function reportError(err: unknown, where: string) {
     const msg = `${e.name}: ${e.message}`.slice(0, 300);
     // Ignore noise from browser extensions and cancelled network requests
     if (/extension|chrome-extension|moz-extension|ResizeObserver loop|AbortError|Load failed|Failed to fetch/i.test(`${msg} ${e.stack ?? ""}`)) return;
+    // Cross-site script failures arrive as a bare "Script error." with no details: not actionable
+    if (/^Error: Script error\.?$/i.test(msg)) return;
     const sent: string[] = JSON.parse(sessionStorage.getItem(SENT_KEY) ?? "[]");
     if (sent.includes(msg) || sent.length >= MAX_PER_SESSION) return;
     sessionStorage.setItem(SENT_KEY, JSON.stringify([...sent, msg]));

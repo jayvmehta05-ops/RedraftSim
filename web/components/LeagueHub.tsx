@@ -20,6 +20,8 @@ import TradeAssistant from "./TradeAssistant";
 import Waivers from "./Waivers";
 
 type Section = "team" | "startsit" | "trades" | "waivers" | "power" | "odds" | "luck";
+const SHORT: Partial<Record<Section, string>> = { power: "Rankings", odds: "Playoffs", luck: "Luck" }; // phone labels
+
 
 /** Shown when ESPN needs fresh login cookies for a private league; retries the refresh on submit. */
 function EspnLogin({ onSubmit, busy, error }: { onSubmit: (a: EspnAuth, remember: boolean) => void; busy: boolean; error: string | null }) {
@@ -170,15 +172,16 @@ export default function LeagueHub(props: {
     <div className="space-y-4">
       {/* Tools grouped by what you're trying to do, with a plain description of the open one */}
       {/* Wraps onto more rows on narrow screens so every tool stays visible (no hidden sideways scroll) */}
-      <Glide pill="rounded-lg bg-emerald-500" className="flex flex-wrap gap-x-2 gap-y-2.5">
+      <Glide pill="rounded-lg bg-emerald-500"
+        className="grid grid-cols-4 gap-1 rounded-xl bg-slate-900 p-1 ring-1 ring-slate-800 sm:flex sm:flex-wrap sm:gap-x-2 sm:gap-y-2.5 sm:rounded-none sm:bg-transparent sm:p-0 sm:ring-0">
         {LEAGUE_GROUPS.map((g) => (
-          <div key={g.label} className="max-w-full">
-            <div className="mb-1 px-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">{g.label}</div>
-            <div className="flex flex-wrap rounded-xl bg-slate-900 p-1 ring-1 ring-slate-800">
+          <div key={g.label} className="contents max-w-full sm:block">
+            <div className="mb-1 hidden px-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase sm:block">{g.label}</div>
+            <div className="contents sm:flex sm:flex-wrap sm:rounded-xl sm:bg-slate-900 sm:p-1 sm:ring-1 sm:ring-slate-800">
               {g.ids.map((id) => (
                 <button key={id} onClick={() => setSection(id)} title={LEAGUE_HELP[id].what} aria-pressed={section === id} data-active={section === id}
-                  className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold ${section === id ? "text-slate-950" : "text-slate-400 hover:text-white"}`}>
-                  {LEAGUE_HELP[id].name}
+                  className={`whitespace-nowrap rounded-lg px-1 py-2 text-[13px] font-semibold sm:px-3.5 sm:text-sm ${section === id ? "text-slate-950" : "text-slate-400 hover:text-white"}`}>
+                  {SHORT[id] ? <><span className="sm:hidden">{SHORT[id]}</span><span className="hidden sm:inline">{LEAGUE_HELP[id].name}</span></> : LEAGUE_HELP[id].name}
                 </button>
               ))}
             </div>
@@ -186,7 +189,7 @@ export default function LeagueHub(props: {
         ))}
       </Glide>
       <div key={section} data-swipe-surface className={`${secDir > 0 ? "ff-slide-next" : secDir < 0 ? "ff-slide-prev" : "ff-view"} space-y-4`}>
-      <p className="-mt-1 text-sm text-slate-300"><b className="text-white">{LEAGUE_HELP[section].name}:</b> {LEAGUE_HELP[section].what}</p>
+      <p className="-mt-1 text-xs text-slate-300 sm:text-sm"><b className="text-white">{LEAGUE_HELP[section].name}:</b> {LEAGUE_HELP[section].what}</p>
       {league && !offseason && (
         <div className="flex items-start gap-3 rounded-xl bg-gradient-to-r from-emerald-500/10 to-transparent px-4 py-3 ring-1 ring-emerald-500/20">
           <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${phase.phase === "playoffs" ? "animate-pulse bg-amber-400" : "bg-emerald-400"}`} aria-hidden />

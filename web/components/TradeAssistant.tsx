@@ -50,10 +50,11 @@ function Players({ ps }: { ps: RankedPlayer[] }) {
   return (
     <div className="space-y-1">
       {ps.map((p) => (
-        <div key={p.id} className="flex items-center gap-1.5 text-sm">
-          <PosBadge pos={p.pos} />
-          <span className="truncate font-medium text-white">{p.name}</span>
-          <span className="text-[11px] text-slate-500">{p.team}</span>
+        <div key={p.id} className="flex items-start gap-1.5 text-sm">
+          <span className="shrink-0"><PosBadge pos={p.pos} /></span>
+          {/* names wrap on phones instead of being cut off */}
+          <span className="min-w-0 font-medium leading-snug text-white sm:truncate">{p.name}</span>
+          <span className="hidden text-[11px] text-slate-500 sm:inline">{p.team}</span>
         </div>
       ))}
     </div>
@@ -101,7 +102,11 @@ export function LineupDiff({ t, cfg }: { t: TradeEval; cfg: LeagueConfig }) {
     const arriving = side === "after" && getIds.has(x.p.id);
     return (
       <span className={`flex min-w-0 items-baseline gap-1 ${leaving ? "text-rose-300" : arriving ? "font-semibold text-emerald-300" : "text-slate-200"}`}>
-        <span className={`truncate ${leaving ? "line-through decoration-rose-400/70" : ""}`}>{arriving ? "+ " : ""}{x.p.name}</span>
+        <span className={`truncate ${leaving ? "line-through decoration-rose-400/70" : ""}`}>
+          {arriving ? "+ " : ""}
+          {/* phones: "J. Smith-Njigba" so the last name fits */}
+          <span className="sm:hidden">{x.p.name.replace(/^(\S)\S*\s+/, "$1. ")}</span><span className="hidden sm:inline">{x.p.name}</span>
+        </span>
         <span className="shrink-0 text-[10px] tabular-nums text-slate-500">{fmt(x.v, 0)}</span>
       </span>
     );
@@ -176,7 +181,7 @@ export function TradeCard({ t, partnerName, onAnalyze, note, cfg, onRate }: { t:
       <DepthNote t={t} />
       {cfg && (
         <details className="group mt-2">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300">
             See your lineup before → after
             <span aria-hidden className="inline-block transition-transform duration-300 group-open:rotate-90">›</span>
           </summary>
@@ -184,7 +189,7 @@ export function TradeCard({ t, partnerName, onAnalyze, note, cfg, onRate }: { t:
         </details>
       )}
       {note && <p className="mt-2 text-[11px] text-amber-300/90">{note}</p>}
-      {onAnalyze && <button onClick={onAnalyze} className="mt-3 text-xs font-semibold text-emerald-400 hover:underline">Tweak in the analyzer →</button>}
+      {onAnalyze && <button onClick={onAnalyze} className="mt-2 py-1.5 text-xs font-semibold text-emerald-400 hover:underline">Tweak in the analyzer →</button>}
       {onRate && <RateTrade t={t} onRate={onRate} />}
     </div>
   );

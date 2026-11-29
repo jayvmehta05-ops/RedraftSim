@@ -53,8 +53,8 @@ export default function RateTrade({ t, onRate }: { t: TradeEval; onRate: (r: Rat
       {step === "idle" && (
         <div className="flex items-center gap-2 text-[11px] text-slate-500">
           Good idea?
-          <button onClick={() => { setVote("up"); setStep("note"); }} aria-label="Good trade idea" className="rounded-full px-2 py-0.5 text-sm hover:bg-slate-800">👍</button>
-          <button onClick={() => { setVote("down"); setStep("why"); }} aria-label="Bad trade idea" className="rounded-full px-2 py-0.5 text-sm hover:bg-slate-800">👎</button>
+          <button onClick={() => { setVote("up"); setStep("note"); }} aria-label="Good trade idea" className="rounded-full bg-slate-800/60 px-3 py-1.5 text-base hover:bg-slate-800">👍</button>
+          <button onClick={() => { setVote("down"); setStep("why"); }} aria-label="Bad trade idea" className="rounded-full bg-slate-800/60 px-3 py-1.5 text-base hover:bg-slate-800">👎</button>
         </div>
       )}
       {step === "why" && (

@@ -98,6 +98,8 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
   const [tab, setTab] = useState<Tab>("board");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // phone header "More" menu
   const [siteKeeper, setSiteKeeper] = useState(false);
   const keeper = keeperOn(league, siteKeeper);
   const tabs = TABS.filter((t) => t.id !== "keepers" || keeper);
@@ -313,7 +315,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
             <h1 className="truncate text-[15px] font-bold leading-tight tracking-tight text-white sm:text-lg">
               Future <span className="text-emerald-400">Fantasy</span><span className="ml-2 hidden rounded-md bg-emerald-500/10 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 sm:inline">{TARGET} board</span>
             </h1>
-            <p className="truncate text-[11px] text-slate-500">
+            <p className="hidden truncate text-[11px] text-slate-500 sm:block">
               Through {m.sourceSeason} Week {m.throughWeek} · updated {updated}<span className="hidden sm:inline"> · refreshes every Tuesday</span>
             </p>
           </div>
@@ -326,15 +328,35 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
             ))}
           </Glide>
           <div className="ml-auto flex items-center gap-2"><AccountButton /></div>
-          <HelpButton onClick={() => setHelpOpen(true)} />
-          <div className="lg:hidden"><FeedbackButton inline context={{ tab, league: league ? league.provider : "none" }} /></div>
+          <div className="hidden sm:block"><HelpButton onClick={() => setHelpOpen(true)} /></div>
+          <div className="hidden sm:block lg:hidden"><FeedbackButton inline context={{ tab, league: league ? league.provider : "none" }} /></div>
           <button onClick={() => setSettingsOpen(true)}
             className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition ${nonDefault || league ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40 hover:bg-emerald-500/20" : "bg-slate-900 text-slate-200 ring-slate-700 hover:bg-slate-800"}`}>
             <IconSettings className="h-4 w-4" />
             {league ? <span className="hidden sm:inline">Your league</span> : <><span className="sm:hidden">Import</span><span className="hidden sm:inline">League settings</span></>}
           </button>
+          {/* Phones: How it works and Send feedback live in a labeled menu so the header stays one clean row */}
+          <div className="relative sm:hidden">
+            <button onClick={() => setMoreOpen((v) => !v)} aria-label="More" aria-expanded={moreOpen}
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-lg leading-none text-slate-200 ring-1 ring-slate-700">⋯</button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} aria-hidden />
+                <div role="menu" className="ff-pop absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl bg-slate-900 py-1 text-sm shadow-xl ring-1 ring-slate-700">
+                  {[
+                    ["How it works", () => setHelpOpen(true)],
+                    ["Send feedback", () => setFeedbackOpen(true)],
+                  ].map(([label, fn]) => (
+                    <button key={label as string} role="menuitem" onClick={() => { setMoreOpen(false); (fn as () => void)(); }}
+                      className="block w-full px-4 py-3 text-left text-slate-200 hover:bg-slate-800">{label as string}</button>
+                  ))}
+                  <a href="/guide" role="menuitem" className="block px-4 py-3 text-slate-200 hover:bg-slate-800">Full guide</a>
+                </div>
+              </>
+            )}
+          </div>
         </div>
-        <div className="mx-auto max-w-7xl px-4 pb-2.5">
+        <div className="mx-auto hidden max-w-7xl px-4 pb-2.5 sm:block">
           <button onClick={() => setSettingsOpen(true)} className="no-scrollbar -mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]" aria-label="Edit league settings">
             {chips.map((c, i) => (
               <span key={c} className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] ring-1 ${i === 0 && league ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30" : "bg-slate-900 text-slate-300 ring-slate-800"}`}>{c}</span>
@@ -366,6 +388,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
           <a href="/guide" className="text-emerald-400/80 hover:text-emerald-300">How it works</a>
           <a href="/accuracy" className="text-emerald-400/80 hover:text-emerald-300">How accurate are these projections?</a>
           <a href="/risers" className="text-emerald-400/80 hover:text-emerald-300">This week&apos;s risers &amp; fallers</a>
+          <button onClick={() => setFeedbackOpen(true)} className="text-emerald-400/80 hover:text-emerald-300">Send feedback</button>
         </div>
         Sources: Sleeper public API (players, injuries, depth charts), ESPN fantasy API (ADP, roster %, rest-of-season
         projections{m.marketSource === "espn" ? "; ESPN ADP is the market signal" : "; ESPN unavailable, Sleeper rank used as market"}),
@@ -398,6 +421,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
       )}
 
       <FeedbackButton context={{ tab, league: league ? league.provider : "none" }} />
+      <FeedbackButton open={feedbackOpen} onOpenChange={setFeedbackOpen} context={{ tab, league: league ? league.provider : "none" }} />
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} toggles={toggles} defaults={defaults}
         onChange={updateToggles} cfg={cfg} replacement={replacement}
         league={league} onImport={importLeague} myManager={myManager} onChooseManager={(id) => chooseManager(id)}
