@@ -74,7 +74,7 @@ export default function SignInMenu({ sb, googleFallback }: { sb: SupabaseClient;
         <PersonIcon /><span className="hidden sm:inline">Sign in</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Sign in" className="ff-pop absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl bg-slate-900 p-4 text-sm shadow-xl ring-1 ring-slate-700">
+        <div role="dialog" aria-label="Sign in" className="ff-pop fixed inset-x-4 top-16 z-50 rounded-xl bg-slate-900 p-4 text-sm shadow-xl ring-1 ring-slate-700 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-80">
           <div className="font-semibold text-white">Sign in to sync your leagues</div>
           <p className="mt-0.5 text-xs text-slate-400">Optional: your leagues and settings follow you to every device. No password needed.</p>
           <div className="mt-3 flex justify-center"><GoogleSignIn sb={sb} fallback={googleFallback} full /></div>
