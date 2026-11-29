@@ -43,7 +43,7 @@ export function signOutOfGoogleButton() {
   window.google?.accounts?.id?.disableAutoSelect();
 }
 
-export default function GoogleSignIn({ sb, fallback }: { sb: SupabaseClient; fallback: React.ReactNode }) {
+export default function GoogleSignIn({ sb, fallback, full = false }: { sb: SupabaseClient; fallback: React.ReactNode; full?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,8 +76,9 @@ export default function GoogleSignIn({ sb, fallback }: { sb: SupabaseClient; fal
       });
       // Dark button to match the site (Google's "outline" theme is a white pill)
       g.renderButton(ref.current, {
-        type: window.innerWidth < 640 ? "icon" : "standard",
-        theme: "filled_black", size: "medium", shape: "pill", text: "signin", logo_alignment: "left",
+        type: full || window.innerWidth >= 640 ? "standard" : "icon",
+        theme: "filled_black", size: full ? "large" : "medium", shape: "pill", text: full ? "continue_with" : "signin", logo_alignment: "left",
+        ...(full ? { width: 260 } : {}),
       });
       // Reveal after Google's frame has had a moment to paint, so it fades in instead of popping
       setTimeout(() => { if (!cancelled) setShown(true); }, 150);
@@ -87,7 +88,7 @@ export default function GoogleSignIn({ sb, fallback }: { sb: SupabaseClient; fal
       setFailed(true);
     });
     return () => { cancelled = true; };
-  }, [sb]);
+  }, [sb, full]);
 
   if (failed) return <>{fallback}</>;
   return (

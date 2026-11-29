@@ -5,7 +5,8 @@ import type { User } from "@supabase/supabase-js";
 import { accountsEnabled, supabase } from "@/lib/supabase";
 import { deleteCloudData, primeLastPushed, pullOnSignIn, pushChanges, reloadOnce, signOutAndWipe } from "@/lib/cloudSync";
 import { reportError } from "@/lib/report";
-import GoogleSignIn, { signOutOfGoogleButton } from "./GoogleSignIn";
+import { signOutOfGoogleButton } from "./GoogleSignIn";
+import SignInMenu from "./SignInMenu";
 
 type Status = "idle" | "syncing" | "synced" | "error";
 const PUSH_EVERY_MS = 4000;
@@ -94,19 +95,20 @@ export default function AccountButton() {
 
   if (!user && !authReady) return <div className="h-8 w-8" aria-hidden />;
   if (!user) {
-    // Fallback: the redirect sign-in through Supabase (used only if Google's button can't load)
-    const redirectButton = (
+    // Fallback: the redirect sign-in through Supabase (used only if Google's own button can't load)
+    const googleRedirect = (
       <button
         onClick={() => {
           sessionStorage.setItem(RETURN_KEY, window.location.pathname);
           void sb?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } });
         }}
-        className="flex shrink-0 items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100"
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100"
       >
-        <GoogleG /><span className="hidden sm:inline">Sign in</span>
+        <GoogleG /> Continue with Google
       </button>
     );
-    return sb ? <GoogleSignIn sb={sb} fallback={redirectButton} /> : redirectButton;
+    // Sign-in menu: Google, or a one-time email link / code (for people without a Google account)
+    return sb ? <SignInMenu sb={sb} googleFallback={googleRedirect} /> : null;
   }
 
   const name = (user.user_metadata?.full_name as string | undefined) ?? user.email ?? "Account";
