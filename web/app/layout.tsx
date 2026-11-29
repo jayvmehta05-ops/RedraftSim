@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
+import Script from "next/script";
+import { CONNECT_CAPTURE_SCRIPT } from "@/lib/espnConnect";
 import ErrorReporter from "@/components/ErrorReporter";
 import { SITE_NAME, SITE_URL, TARGET } from "@/lib/season";
 
@@ -33,6 +35,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        {/* One-tap ESPN connect: move "#espn-connect=..." out of the address before any other script runs */}
+        <Script id="espn-connect" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: CONNECT_CAPTURE_SCRIPT }} />
         <ErrorReporter />
         {children}
         {/* Page-view analytics; collects nothing until Web Analytics is enabled in the Vercel dashboard */}

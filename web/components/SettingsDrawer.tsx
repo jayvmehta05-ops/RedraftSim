@@ -2,6 +2,7 @@
 
 import Glide from "./Glide";
 import { useEffect, useState } from "react";
+import { CONNECT_FLAG_KEY, CONNECT_LEAGUE_KEY, bookmarkletCode } from "@/lib/espnConnect";
 import type { ImportedLeague, LeagueConfig, Replacement, Toggles } from "@/lib/types";
 import { POSITIONS } from "@/lib/types";
 import { PRIOR, SOURCE } from "@/lib/season";
@@ -81,8 +82,68 @@ function BackupRestore() {
   );
 }
 
-function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEditor, savedLeagues, activeKey, onSwitchLeague }:
-  Pick<Props, "league" | "onImport" | "myManager" | "onChooseManager" | "onOpenEditor" | "savedLeagues" | "activeKey" | "onSwitchLeague">) {
+/** "Connect from your phone in one tap": copy the bookmarklet, save it as a bookmark, tap it on fantasy.espn.com. */
+function EspnConnectHelp() {
+  const [code, setCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [how, setHow] = useState<"iphone" | "android" | "computer">("iphone");
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCode(bookmarkletCode(window.location.origin));
+  }, []);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* clipboard blocked */ }
+  };
+  const steps: Record<typeof how, string[]> = {
+    iphone: [
+      "Tap Copy bookmark code below.",
+      "In Safari, bookmark any page (Share → Add Bookmark) and name it Future Fantasy.",
+      "Open Bookmarks → Edit → tap Future Fantasy → replace the address with the copied code → Done.",
+      "Open fantasy.espn.com in Safari (not the ESPN app), log in, go to your league, then open Bookmarks and tap Future Fantasy.",
+    ],
+    android: [
+      "Tap Copy bookmark code below.",
+      "In Chrome, bookmark any page (⋮ → ☆), then ⋮ → Bookmarks → ✎ edit it: name it Future Fantasy and paste the code as the address.",
+      "Open fantasy.espn.com in Chrome (not the ESPN app), log in and go to your league.",
+      "Tap the address bar, type Future Fantasy, and tap the bookmark (★) in the suggestions.",
+    ],
+    computer: [
+      "Drag the Future Fantasy button below onto your bookmarks bar (or copy the code into a new bookmark).",
+      "Open fantasy.espn.com, log in and go to your league.",
+      "Click the Future Fantasy bookmark.",
+    ],
+  };
+  return (
+    <div className="rounded-md bg-slate-900/70 p-2.5 ring-1 ring-emerald-500/20">
+      <div className="text-xs font-semibold text-white">Connect in one tap (works on phones)</div>
+      <p className="mt-0.5">A bookmark you tap on ESPN&apos;s site brings your login (and league) straight back here. It stays on this device.</p>
+      <div className="mt-2 flex gap-1 rounded-md bg-slate-800/70 p-0.5">
+        {(["iphone", "android", "computer"] as const).map((h) => (
+          <button key={h} type="button" onClick={() => setHow(h)}
+            className={`flex-1 rounded px-2 py-1 text-[11px] ${how === h ? "bg-slate-600 font-semibold text-white" : "text-slate-300"}`}>
+            {h === "iphone" ? "iPhone" : h === "android" ? "Android" : "Computer"}
+          </button>
+        ))}
+      </div>
+      <ol className="mt-2 list-decimal space-y-1 pl-4">{steps[how].map((t) => <li key={t}>{t}</li>)}</ol>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={copy} disabled={!code}
+          className="rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50">
+          {copied ? "Copied ✓" : "Copy bookmark code"}
+        </button>
+        {how === "computer" && (
+          // React blocks javascript: links in JSX, so the draggable link gets its address directly
+          <a ref={(el) => { if (el && code) el.setAttribute("href", code); }} onClick={(e) => e.preventDefault()} draggable
+            className="cursor-grab rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-emerald-300 ring-1 ring-slate-700"
+            title="Drag me to your bookmarks bar">★ Future Fantasy</a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEditor, savedLeagues, activeKey, onSwitchLeague, open }:
+  Pick<Props, "league" | "onImport" | "myManager" | "onChooseManager" | "onOpenEditor" | "savedLeagues" | "activeKey" | "onSwitchLeague" | "open">) {
   const [addingAnother, setAddingAnother] = useState(false);
   const [provider, setProvider] = useState<"sleeper" | "espn">("sleeper");
   const [id, setId] = useState("");
@@ -93,9 +154,12 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
   const [espnS2, setEspnS2] = useState("");
   const [swid, setSwid] = useState("");
   const [remember, setRemember] = useState(false);
+  const [connected, setConnected] = useState(false); // just came back from the ESPN bookmark
 
-  // ESPN cookies stay in this browser only (and only if the user asks us to remember them).
+  // ESPN cookies stay in this browser only (and only if the user asks us to remember them). Re-read whenever the
+  // drawer opens, so a login handed over by the ESPN bookmark shows up prefilled.
   useEffect(() => {
+    if (!open) return;
     try {
       const saved = JSON.parse(localStorage.getItem(ESPN_AUTH_KEY) ?? "null");
       if (saved?.espnS2) {
@@ -105,10 +169,20 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
         setSwid(saved.swid ?? "");
         setRemember(true);
       }
+      if (sessionStorage.getItem(CONNECT_FLAG_KEY)) {
+        sessionStorage.removeItem(CONNECT_FLAG_KEY);
+        setConnected(true);
+        setProvider("espn");
+        const lid = sessionStorage.getItem(CONNECT_LEAGUE_KEY);
+        sessionStorage.removeItem(CONNECT_LEAGUE_KEY);
+        if (lid) setId(lid);
+        // Already have this ESPN league? Nothing to import: the saved login lets it refresh again.
+        if (!league || (lid && !(league.provider === "espn" && league.leagueId === lid))) setAddingAnother(true);
+      }
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [open, league]);
 
   // Accept a bare ID or a pasted league link (ESPN ...?leagueId=123, Sleeper .../league/123)
   const parsedId = (() => {
@@ -202,7 +276,12 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{league ? "Add another league" : "Import your league"}</h3>
         {league && <button onClick={() => setAddingAnother(false)} className="text-[11px] text-slate-400 hover:text-white">Cancel</button>}
       </div>
-      <p className="mb-2 text-[11px] text-slate-500">Loads your roster slots, scoring and past drafts. Sleeper works for any league; ESPN leagues must be public.</p>
+      <p className="mb-2 text-[11px] text-slate-500">Loads your roster slots, scoring and past drafts. Sleeper works for any league; ESPN works for public leagues, and private ones with your ESPN login.</p>
+      {connected && (
+        <p className="ff-pop mb-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200 ring-1 ring-emerald-500/30">
+          ✓ ESPN connected. Your login is saved on this device{id ? " and your league ID is filled in" : ""}. Tap <b>Import league</b> to finish.
+        </p>
+      )}
       <div className="flex gap-1 rounded-lg bg-slate-800/70 p-1">
         {(["sleeper", "espn"] as const).map((p) => (
           <button key={p} onClick={() => setProvider(p)}
@@ -234,9 +313,13 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
           </button>
           {showPrivate && (
             <div className="mt-2 space-y-2 rounded-lg bg-slate-800/50 p-3 text-[11px] text-slate-400">
+              <p className="text-slate-300">
+                Easiest fix: ask your commissioner to turn on <b>Make League Viewable to Public</b> (ESPN → League → Settings).
+                Then the league ID is all you need.
+              </p>
+              <EspnConnectHelp />
               <p>
-                ESPN doesn&apos;t offer &quot;Sign in with ESPN&quot; to other sites, so private leagues need two cookies from your
-                own logged-in browser. On a computer: open <b>fantasy.espn.com</b> while logged in → press F12 → Application
+                Or copy them by hand on a computer: open <b>fantasy.espn.com</b> while logged in → press F12 → Application
                 (Chrome) or Storage (Firefox) → Cookies → espn.com → copy <b>espn_s2</b> and <b>SWID</b>.
               </p>
               <input value={espnS2} onChange={(e) => setEspnS2(e.target.value)} placeholder="espn_s2" type="password" autoComplete="off"
@@ -316,7 +399,7 @@ export default function SettingsDrawer({ open, onClose, toggles, defaults, onCha
           <button onClick={onClose} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close settings">✕</button>
         </div>
         <div className="flex-1 divide-y divide-slate-800 overflow-y-auto px-5">
-          <LeagueImport league={league} onImport={onImport} myManager={myManager} onChooseManager={onChooseManager} onOpenEditor={onOpenEditor}
+          <LeagueImport open={open} league={league} onImport={onImport} myManager={myManager} onChooseManager={onChooseManager} onOpenEditor={onOpenEditor}
             savedLeagues={savedLeagues} activeKey={activeKey} onSwitchLeague={onSwitchLeague} />
           <Seg label="League type" hint="keeper adds next-season value" value={keeper ? 1 : 0}
             options={[{ v: 0, label: "Redraft" }, { v: 1, label: "Keeper" }]} onPick={(v) => onKeeper(v === 1)} />

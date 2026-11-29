@@ -29,6 +29,8 @@ import Welcome from "./Welcome";
 import { IconBoard, IconKeeper, IconLive, IconMock, IconSettings, IconSwap, IconTrend, Logo } from "./icons";
 import { TARGET } from "@/lib/season";
 import { readNav, writeNav } from "@/lib/nav";
+import { consumeEspnConnect } from "@/lib/espnConnect";
+import { rememberEspnAuth } from "@/lib/refresh";
 
 const TABS = [
   { id: "board", label: `${TARGET} Big Board`, mid: "Big Board", short: "Board", icon: IconBoard },
@@ -102,6 +104,9 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
 
   // Restore an imported league (best effort)
   useEffect(() => {
+    // Came back from the ESPN bookmark: save the login on this device and open the import screen, prefilled
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (consumeEspnConnect(rememberEspnAuth)) setSettingsOpen(true);
     try {
       const saved = localStorage.getItem(LEAGUE_KEY);
       const active: ImportedLeague | null = saved ? JSON.parse(saved) : null;
@@ -110,7 +115,6 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
       const me = localStorage.getItem(ME_KEY);
       if (active && !all[leagueKey(active)]) all[leagueKey(active)] = active; // migrate single-league storage
       if (active && me && !mys[leagueKey(active)]) mys[leagueKey(active)] = me;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLeague(active);
       setMyManager(me);
       setSavedLeagues(all);
