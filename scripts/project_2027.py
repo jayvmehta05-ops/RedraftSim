@@ -680,6 +680,9 @@ def export(con, board: pd.DataFrame, rl: dict, cfg: dict, season: int, week: int
     s = cfg["_seasons"]
     write("season.json", {"target": s["target"], "source": s["source"], "prior": s["source"] - 1})
     log(f"exported {len(players)} players, {len(weeks)} trend weeks -> {WEB_DATA_DIR}")
+    # Recent form and defense-vs-position for the trade report
+    from export_form import export_form
+    export_form(con, season, week)
 
 
 def main() -> None:

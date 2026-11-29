@@ -11,8 +11,41 @@
  */
 import { type Partner, type TradeEval, type Valued, evaluateTrade, findTradesFor, lineupValue, marketValue, positionStrength } from "./trade";
 import type { WeekData } from "./weekly";
-import type { ImportedLeague, LeagueConfig, Pos, RankedPlayer, TradeTuning } from "./types";
-import { POSITIONS } from "./types";
+import { pointsPerGame } from "./engine";
+import type { ImportedLeague, LeagueConfig, Pos, RankedPlayer, StatLine, TradeTuning } from "./types";
+import { POSITIONS, STAT_KEYS } from "./types";
+
+/** web/data/form.json: last 4 games per player and what each defense allows per position (raw stat lines). */
+export interface FormData {
+  season: number;
+  throughWeek: number;
+  keys: string[];
+  /** board player id -> [[week, opponent, ...stat line], ...] (oldest first) */
+  recent: Record<string, (number | string)[][]>;
+  /** team -> { games, QB: line, RB: line, WR: line, TE: line } */
+  defense: Record<string, { games: number } & Partial<Record<Pos, number[]>>>;
+}
+
+const toLine = (vals: (number | string)[]): StatLine => Object.fromEntries(STAT_KEYS.map((k, i) => [k, Number(vals[i] ?? 0)])) as StatLine;
+
+/** A player's last few games scored with the league's rules: [{ week, opp, pts }]. */
+export function recentGames(p: RankedPlayer, form: FormData | null, cfg: LeagueConfig): { week: number; opp: string; pts: number }[] {
+  const rows = form?.recent[p.id];
+  if (!rows) return [];
+  return rows.map((r) => ({ week: Number(r[0]), opp: String(r[1]), pts: Math.round(pointsPerGame(toLine(r.slice(2)), p.pos, cfg.scoring) * 10) / 10 }));
+}
+
+/** Defense ranks vs a position with the league's scoring: 1 = allows the fewest points (toughest), 32 = easiest. */
+export function defenseRanks(form: FormData | null, pos: Pos, cfg: LeagueConfig): Map<string, { rank: number; pts: number }> {
+  const out = new Map<string, { rank: number; pts: number }>();
+  if (!form) return out;
+  const rows = Object.entries(form.defense)
+    .map(([team, d]) => ({ team, pts: d[pos] ? pointsPerGame(toLine(d[pos]!), pos, cfg.scoring) : NaN }))
+    .filter((r) => Number.isFinite(r.pts))
+    .sort((a, b) => a.pts - b.pts);
+  rows.forEach((r, i) => out.set(r.team, { rank: i + 1, pts: Math.round(r.pts * 10) / 10 }));
+  return out;
+}
 
 export type Tone = "good" | "bad" | "warn" | "info";
 export interface Finding { check: string; tone: Tone; text: string }
@@ -30,6 +63,8 @@ export interface ReportContext {
   week: number;
   /** this week's schedule data (byes, remaining opponents); null until loaded */
   weekData: WeekData | null;
+  /** recent games and defense-vs-position (web/data/form.json); null until loaded */
+  form: FormData | null;
   tuning?: TradeTuning;
 }
 
@@ -39,7 +74,7 @@ export interface TradeReport {
   perWeek: number;
   /** the 3-question test */
   test: { q: string; pass: boolean | null; note: string }[];
-  rows: { side: "out" | "in"; p: RankedPlayer; ros: number; ppg: number | null; rosPpg: number | null; status: string; usage: string }[];
+  rows: { side: "out" | "in"; p: RankedPlayer; ros: number; ppg: number | null; rosPpg: number | null; status: string; usage: string; last: number[]; lastAvg: number | null }[];
   findings: Finding[];
   partnerView: string[];
   /** checks that couldn't run for lack of data (rule: never guess) */
@@ -110,6 +145,23 @@ const CHECKS: Check[] = [
       if (td != null && td >= 0.45) out.push({ check: "Usage", tone: "good", text: `Selling ${p.name} is selling high: ${Math.round(td * 100)}% of his points are touchdowns.` });
     }
   },
+  // Step 3b: recent form (last 3-4 games with the league's scoring) vs the season
+  (c, out, missing) => {
+    if (!c.form) { missing.push("Last 3-4 games (still loading)"); return; }
+    for (const p of [...c.t.get, ...c.t.give]) {
+      const g = recentGames(p, c.form, c.cfg);
+      if (g.length < 3 || !(p.cur.ppg26 > 0)) continue;
+      const last3 = g.slice(-3);
+      const avg = last3.reduce((s, x) => s + x.pts, 0) / last3.length;
+      const incoming = c.t.get.includes(p);
+      const sorted = [...last3].map((x) => x.pts).sort((a, b) => a - b);
+      const spike = sorted[2] > 2 * Math.max(sorted[1], 1) && sorted[2] > p.cur.ppg26 * 1.6;
+      const list = last3.map((x) => `${x.pts.toFixed(1)} vs ${x.opp}`).join(", ");
+      if (spike) out.push({ check: "Form", tone: incoming ? "warn" : "good", text: `${p.name}: last 3 = ${list}. One big game is driving it; one game isn't a trend.` });
+      else if (avg >= p.cur.ppg26 * 1.2) out.push({ check: "Form", tone: incoming ? "good" : "warn", text: `${p.name} is heating up: ${avg.toFixed(1)} a game over the last 3 (${list}) vs ${p.cur.ppg26.toFixed(1)} on the season.${incoming ? "" : " Selling now sells after good games, which is the right time."}` });
+      else if (avg <= p.cur.ppg26 * 0.75) out.push({ check: "Form", tone: incoming ? "warn" : "info", text: `${p.name} is cooling off: ${avg.toFixed(1)} a game over the last 3 (${list}) vs ${p.cur.ppg26.toFixed(1)} on the season. Check for a role change before ${incoming ? "buying" : "selling low"}.` });
+    }
+  },
   // Step 4: risk (injury status, age)
   (c, out) => {
     for (const p of c.t.get) {
@@ -134,10 +186,20 @@ const CHECKS: Check[] = [
     }
     if (pw.length) {
       const champ = pw[pw.length - 1];
-      const lines = c.t.get.map((p) => `${short(p)}: ${pw.map((w) => up[p.team]?.[w] ?? "?").join(", ")}`);
-      if (lines.length) out.push({ check: "Schedule", tone: "info", text: `Playoff weeks ${pw[0]}-${champ} for who you get: ${lines.join(" · ")}.` });
+      const tag = (r?: { rank: number }) => !r ? "" : r.rank <= 8 ? ` (tough, #${r.rank})` : r.rank >= 25 ? ` (easy, #${r.rank})` : ` (#${r.rank})`;
+      for (const p of [...c.t.get, ...c.t.give]) {
+        const ranks = defenseRanks(c.form, p.pos, c.cfg);
+        const games = pw.map((w) => ({ w, opp: up[p.team]?.[w] ?? "?" }));
+        const opp = (o: string) => o.replace(/^@/, "");
+        const scored = games.filter((g) => g.opp !== "BYE" && g.opp !== "?").map((g) => ranks.get(opp(g.opp))?.rank).filter((x): x is number => x != null);
+        const avgRank = scored.length ? scored.reduce((s, x) => s + x, 0) / scored.length : null;
+        const incoming = c.t.get.includes(p);
+        const tone: Tone = avgRank == null ? "info" : avgRank >= 21 ? (incoming ? "good" : "warn") : avgRank <= 11 ? (incoming ? "warn" : "good") : "info";
+        out.push({ check: "Schedule", tone, text: `${p.name} in weeks ${pw[0]}-${champ}: ${games.map((g) => `${g.opp}${g.opp === "BYE" || g.opp === "?" ? "" : tag(ranks.get(opp(g.opp)))}`).join(", ")}.` });
+      }
+      if (c.form) out.push({ check: "Schedule", tone: "info", text: `Defense ranks = fantasy points allowed to that position with your scoring, through week ${c.form.throughWeek} (#1 allows the fewest).` });
     }
-    missing.push("Defense-vs-position rankings (not in the app yet: judge playoff matchups yourself)");
+    if (!c.form) missing.push("Defense-vs-position rankings (still loading)");
   },
   // Step 7: veto and collusion risk
   (c, out) => {
@@ -158,7 +220,7 @@ const CHECKS: Check[] = [
       const started = [...c.t.give, ...c.t.get].filter((p) => { const g = teams[p.team]; return g?.kickoff && g.kickoff < Date.now(); });
       if (started.length) out.push({ check: "Timing", tone: "info", text: `${names(started)} already played this week, so the trade can't help (or hurt) this week's score.` });
     }
-    missing.push("Practice reports (DNP / limited / full) and last 3-4 games: check them before sending");
+    missing.push("Practice reports (DNP / limited / full): check them before sending");
   },
 ];
 
@@ -255,8 +317,12 @@ export function buildTradeReport(c: ReportContext): TradeReport {
   ].map(({ side, p }) => ({
     side, p, ros: val.get(p.id) ?? 0, ppg: p.g26 > 0 ? p.cur.ppg26 : null, rosPpg: rosPpg(p),
     status: p.injury ? `${p.injury}${p.injuryPart ? ` (${p.injuryPart})` : ""}` : "Healthy",
-    usage: p.pos === "RB" && p.touchShare != null ? `${Math.round(p.touchShare * 100)}% touches`
+    usage: p.pos === "QB" ? "—" : p.pos === "RB" && p.touchShare != null ? `${Math.round(p.touchShare * 100)}% touches`
       : p.tgtShare != null ? `${Math.round(p.tgtShare * 100)}% targets` : "—",
+    ...(() => {
+      const g = recentGames(p, c.form, c.cfg).slice(-3).map((x) => x.pts);
+      return { last: g, lastAvg: g.length ? g.reduce((s, x) => s + x, 0) / g.length : null };
+    })(),
   }));
 
   // A short, friendly message (from the ladder's first realistic step)

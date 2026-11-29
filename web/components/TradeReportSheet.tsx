@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { type ReportContext, type Tone, buildTradeReport } from "@/lib/tradeReport";
+import { type FormData, type ReportContext, type Tone, buildTradeReport } from "@/lib/tradeReport";
 import type { WeekData } from "@/lib/weekly";
 import { IconClose } from "./icons";
 import { LineupDiff } from "./TradeAssistant";
 import { PosBadge, fmt } from "./ui";
 
 let weekCache: Promise<WeekData | null> | null = null;
+// Recent games + defense-vs-position: a separate file, loaded only when a report opens
+let formCache: Promise<FormData | null> | null = null;
+const loadForm = () => (formCache ??= import("@/data/form.json").then((m) => (m.default ?? m) as unknown as FormData).catch(() => null));
 const loadWeek = () => (weekCache ??= fetch("/api/week").then((r) => (r.ok ? r.json() : null)).catch(() => null));
 
 const TONE: Record<Tone, { icon: string; cls: string }> = {
@@ -18,8 +21,10 @@ const TONE: Record<Tone, { icon: string; cls: string }> = {
 };
 
 /** The full pro-style report for one trade, in a side sheet: verdict, numbers, lineup, partner view, risks, ladder, message. */
-export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportContext, "weekData">; onClose: () => void }) {
+export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportContext, "weekData" | "form">; onClose: () => void }) {
   const [weekData, setWeekData] = useState<WeekData | null>(null);
+  const [form, setForm] = useState<FormData | null>(null);
+  useEffect(() => { void loadForm().then(setForm); }, []);
   const [copied, setCopied] = useState(false);
   useEffect(() => { void loadWeek().then((w) => setWeekData(w && !("error" in w) ? w : null)); }, []);
   useEffect(() => {
@@ -27,7 +32,7 @@ export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportCon
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const r = useMemo(() => buildTradeReport({ ...ctx, weekData }), [ctx, weekData]);
+  const r = useMemo(() => buildTradeReport({ ...ctx, weekData, form }), [ctx, weekData, form]);
   const verdictCls = r.verdict === "accept" ? "bg-emerald-500 text-slate-950" : r.verdict === "counter" ? "bg-amber-400 text-slate-950" : "bg-rose-500 text-white";
   const groups = Array.from(new Set(r.findings.map((f) => f.check)));
   const h = "text-[11px] font-bold uppercase tracking-wide text-slate-400";
@@ -69,7 +74,7 @@ export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportCon
             <div className="mt-2 overflow-hidden rounded-xl ring-1 ring-slate-800">
               <table className="w-full text-xs">
                 <thead className="bg-slate-900 text-[10px] uppercase text-slate-500">
-                  <tr><th className="px-2 py-1.5 text-left">Player</th><th className="px-1 py-1.5 text-right">ROS pts</th><th className="px-1 py-1.5 text-right">PPG</th><th className="px-1 py-1.5 text-right" title="ESPN rest-of-season points per game">ROS/g</th><th className="hidden px-2 py-1.5 text-right sm:table-cell">Usage</th></tr>
+                  <tr><th className="px-2 py-1.5 text-left">Player</th><th className="px-1 py-1.5 text-right">ROS pts</th><th className="px-1 py-1.5 text-right">PPG</th><th className="px-1 py-1.5 text-right" title="ESPN rest-of-season points per game">ROS/g</th><th className="px-1 py-1.5 text-right" title="Average of the last 3 games, with your league's scoring">Last 3</th><th className="hidden px-2 py-1.5 text-right sm:table-cell">Usage</th></tr>
                 </thead>
                 <tbody>
                   {r.rows.map((row) => (
@@ -84,13 +89,16 @@ export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportCon
                       <td className="px-1 py-1.5 text-right tabular-nums text-slate-200">{fmt(row.ros, 0)}</td>
                       <td className="px-1 py-1.5 text-right tabular-nums text-slate-300">{fmt(row.ppg)}</td>
                       <td className="px-1 py-1.5 text-right tabular-nums text-slate-300">{fmt(row.rosPpg)}</td>
+                      <td className="px-1 py-1.5 text-right tabular-nums" title={row.last.length ? `Last games: ${row.last.map((x) => x.toFixed(1)).join(", ")}` : "No recent games"}>
+                        <span className={row.lastAvg != null && row.ppg != null ? (row.lastAvg >= row.ppg * 1.2 ? "text-emerald-300" : row.lastAvg <= row.ppg * 0.75 ? "text-rose-300" : "text-slate-300") : "text-slate-500"}>{fmt(row.lastAvg)}</span>
+                      </td>
                       <td className="hidden px-2 py-1.5 text-right text-slate-400 sm:table-cell">{row.usage}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="mt-1 text-[10px] text-slate-500">ROS pts = projected points for the rest of the season (ESPN&apos;s projection when available, else this season&apos;s average, adjusted for injuries). PPG = this season.</p>
+            <p className="mt-1 text-[10px] text-slate-500">ROS pts = projected points for the rest of the season (ESPN&apos;s projection when available, else this season&apos;s average, adjusted for injuries). PPG = this season. Last 3 = average of the last 3 games with your scoring{form ? ` (through week ${form.throughWeek})` : ""}: green = hot, red = cold.</p>
           </div>
 
           {/* 3. Lineup before vs after */}
