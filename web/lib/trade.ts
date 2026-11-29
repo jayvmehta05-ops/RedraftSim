@@ -439,7 +439,8 @@ export function findTradesFor(target: RankedPlayer, mine: Valued[], partner: Par
     all.push(evaluateTrade(mine, partner.roster, give, get, cfg, partner.id, partner.lean, before, false, tuning));
   }
   const score = (t: TradeEval) => t.accept + 6 * (t.myGain / Math.max(before.mine, 1));
-  const realistic = all.filter((t) => t.accept >= 0.4).sort((a, b) => score(b) - score(a));
+  // Realistic = they'd plausibly say yes AND you aren't paying far over market value for him
+  const realistic = all.filter((t) => t.accept >= 0.4 && t.marketEdge >= -1.5).sort((a, b) => score(b) - score(a));
   if (realistic.length) return distinctBy(realistic, (t) => ids(t.give), limit).map((t) => withDepthReport(t, cfg));
   return distinctBy([...all].sort((a, b) => b.accept - a.accept), (t) => ids(t.give), Math.min(2, limit)).map((t) => withDepthReport(t, cfg));
 }
@@ -455,7 +456,9 @@ export function shopPlayer(player: RankedPlayer, mine: Valued[], partners: Partn
     let best: TradeEval | null = null;
     for (const get of [...combos(theirs, 1), ...combos(theirs, 2)]) {
       const t = evaluateTrade(mine, partner.roster, [player], get, cfg, partner.id, partner.lean, before, false, tuning);
-      if (t.myGain <= 0 || t.accept < 0.4) continue;
+      // Never "sell" a player far below what he'd fetch (e.g. a star on IR for a bench WR): it may help this
+      // week's math, but no manager would take that side of the deal
+      if (t.myGain <= 0 || t.accept < 0.4 || t.marketEdge < -1.5) continue;
       if (!best || t.myGain * t.accept > best.myGain * best.accept) best = t;
     }
     if (best) out.push(best);

@@ -25,7 +25,9 @@ export function reportTradeRating(t: TradeEval, r: Rating, provider: string) {
     context: {
       give: t.give.map((p) => p.name).join(", "),
       get: t.get.map((p) => p.name).join(", "),
-      gain: `${((t.myGain / Math.max(t.myBefore, 1)) * 100).toFixed(1)}%`,
+      // lineup gain plus market edge (negative = you'd give up more trade value than you get), so ratings on
+      // lopsided deals can be spotted and weighed accordingly
+      gain: `${((t.myGain / Math.max(t.myBefore, 1)) * 100).toFixed(1)}% · market ${t.marketEdge >= 0 ? "+" : ""}${t.marketEdge.toFixed(1)}`,
       accept: `${Math.round(t.accept * 100)}%`,
       thin: t.warnings.length ? "yes" : "no",
       league: provider,
