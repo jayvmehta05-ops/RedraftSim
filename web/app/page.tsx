@@ -8,6 +8,7 @@ import FeatureTour from "@/components/landing/FeatureTour";
 import HeroHeadline from "@/components/landing/HeroHeadline";
 import Reveal from "@/components/landing/Reveal";
 import FeedbackButton from "@/components/Feedback";
+import { GetAppLink } from "@/components/InstallApp";
 import { SeasonBadge, SeasonalLayer } from "@/components/Seasonal";
 import TopCard, { type TopRow } from "@/components/landing/TopCard";
 import Waitlist from "@/components/landing/Waitlist";
@@ -112,6 +113,7 @@ export default function Landing() {
                 <a href="#tour" className="rounded-xl px-5 py-3 text-sm font-semibold text-slate-300 ring-1 ring-slate-700 transition hover:bg-slate-900 hover:text-white">
                   Take the tour ↓
                 </a>
+                <GetAppLink className="rounded-xl px-4 py-3 text-sm font-semibold text-slate-300 ring-1 ring-slate-700 transition hover:bg-slate-900 hover:text-white" />
               </div>
               <p className="mt-4 text-xs text-slate-500">Free. No ads. No account needed. Sign in only to sync your leagues across devices.</p>
             </div>

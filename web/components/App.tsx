@@ -31,6 +31,7 @@ import { TARGET } from "@/lib/season";
 import { readNav, writeNav } from "@/lib/nav";
 import { consumeEspnConnect } from "@/lib/espnConnect";
 import { rememberEspnAuth } from "@/lib/refresh";
+import { InstallBanner, InstallSheet, useInstall } from "./InstallApp";
 
 const TABS = [
   { id: "board", label: `${TARGET} Big Board`, mid: "Big Board", short: "Board", icon: IconBoard },
@@ -100,6 +101,8 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
   const [helpOpen, setHelpOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false); // phone header "More" menu
+  const [installOpen, setInstallOpen] = useState(false);
+  const install = useInstall();
   const [siteKeeper, setSiteKeeper] = useState(false);
   const keeper = keeperOn(league, siteKeeper);
   const tabs = TABS.filter((t) => t.id !== "keepers" || keeper);
@@ -346,6 +349,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
                   {[
                     ["How it works", () => setHelpOpen(true)],
                     ["Send feedback", () => setFeedbackOpen(true)],
+                    ...(install.offer ? [["Install app", () => setInstallOpen(true)]] : []),
                   ].map(([label, fn]) => (
                     <button key={label as string} role="menuitem" onClick={() => { setMoreOpen(false); (fn as () => void)(); }}
                       className="block w-full px-4 py-3 text-left text-slate-200 hover:bg-slate-800">{label as string}</button>
@@ -389,6 +393,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
           <a href="/accuracy" className="text-emerald-400/80 hover:text-emerald-300">How accurate are these projections?</a>
           <a href="/risers" className="text-emerald-400/80 hover:text-emerald-300">This week&apos;s risers &amp; fallers</a>
           <button onClick={() => setFeedbackOpen(true)} className="text-emerald-400/80 hover:text-emerald-300">Send feedback</button>
+          {install.offer && <button onClick={() => setInstallOpen(true)} className="text-emerald-400/80 hover:text-emerald-300">Get the app</button>}
         </div>
         Sources: Sleeper public API (players, injuries, depth charts), ESPN fantasy API (ADP, roster %, rest-of-season
         projections{m.marketSource === "espn" ? "; ESPN ADP is the market signal" : "; ESPN unavailable, Sleeper rank used as market"}),
@@ -420,6 +425,8 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         </div>
       )}
 
+      {!swipeHint && <InstallBanner onOpen={() => setInstallOpen(true)} />}
+      {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
       <FeedbackButton context={{ tab, league: league ? league.provider : "none" }} />
       <FeedbackButton open={feedbackOpen} onOpenChange={setFeedbackOpen} context={{ tab, league: league ? league.provider : "none" }} />
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} toggles={toggles} defaults={defaults}
