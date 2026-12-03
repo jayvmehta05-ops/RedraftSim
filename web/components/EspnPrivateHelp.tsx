@@ -4,8 +4,12 @@ import { useEffect, useState } from "react";
 import { bookmarkletCode } from "@/lib/espnConnect";
 import type { EspnAuth } from "@/lib/refresh";
 
-const COMMISH_TEXT = "Hey, can you turn on “Make League Viewable to Public” for our league? On ESPN's website: League → Settings → Basic Settings → Edit. "
-  + "It only lets people look, nobody can change anything. Then we can all use Future Fantasy (lineups, trades, playoff odds) with just our league link.";
+// ESPN's steps (support.espn.com article 360000064451). The setting only exists on the website, and tapping an ESPN
+// link on a phone opens the ESPN app instead, so people copy the address and paste it into their browser.
+const settingsUrl = (id: string) => `https://fantasy.espn.com/football/league/settings?leagueId=${id}`;
+const askCommish = (id: string) => `Hey, can you make our ESPN league viewable to the public? It's view-only, nobody can join or change anything. `
+  + `On a computer (or paste this in your phone's browser, the ESPN app doesn't have it): ${settingsUrl(id)} `
+  + `then Basic Settings → Edit Basic Settings → set the public viewing option to Yes → Save Changes. Then we can all use Future Fantasy without any codes.`;
 
 function CopyButton({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
   const [done, setDone] = useState(false);
@@ -93,7 +97,10 @@ function PasteCookies({ onLogin, busy }: { onLogin: (a: EspnAuth, remember: bool
 }
 
 /** What to do about a private ESPN league, easiest way first. */
-export default function EspnPrivateHelp({ onLogin, busy, error, refreshing }: {
+export default function EspnPrivateHelp({ leagueId, onRetry, onLogin, busy, error, refreshing }: {
+  leagueId: string;
+  /** the commissioner flipped the switch: try again without a login */
+  onRetry: () => void;
   onLogin: (a: EspnAuth, remember: boolean) => void; busy: boolean; error?: string | null;
   /** already imported; ESPN just wants a login again to update rosters */
   refreshing?: boolean;
@@ -105,29 +112,49 @@ export default function EspnPrivateHelp({ onLogin, busy, error, refreshing }: {
   return (
     <div className="space-y-2 rounded-2xl bg-amber-500/10 p-3.5 ring-1 ring-amber-500/25">
       <div className="text-sm font-semibold text-amber-200">{refreshing ? "ESPN needs a login again to update this league" : "This ESPN league is private"}</div>
-      <p className="text-[13px] text-slate-300">{error ?? "Pick whichever is easiest. The first two need no codes and work on any phone."}</p>
+      <p className="text-[13px] text-slate-300">{error ?? "Pick the one that fits you. The first three need no codes."}</p>
       <details className={box} open name="espn-private">
-        <summary className={head}>{n(1)}Ask a leaguemate for their league link</summary>
+        <summary className={head}>{n(1)}I&apos;m the commissioner</summary>
         <div className={body}>
-          If anyone in your league already uses Future Fantasy, they can tap <b>Share with your league</b> in their settings and text you the link. Open it, tap your team, done.
+          <p>You don&apos;t need codes. Turn on one ESPN setting:</p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+            <li>Copy your settings link.<div className="mt-1.5"><CopyButton text={settingsUrl(leagueId)} label="Copy settings link" primary /></div></li>
+            <li><b>Paste it into the address bar</b> of Safari or Chrome and log in. (Tapping an ESPN link opens the ESPN app, which doesn&apos;t have this setting.) A computer is easiest.</li>
+            <li>Basic Settings → Edit Basic Settings.</li>
+            <li>Set the public viewing option to <b>Yes</b>, then Save Changes.</li>
+          </ol>
+          <button type="button" onClick={onRetry} disabled={busy}
+            className="mt-3 w-full rounded-lg bg-slate-800 px-3.5 py-2.5 text-sm font-bold text-white ring-1 ring-emerald-500/40 hover:bg-slate-700 disabled:opacity-60">
+            {busy ? "Checking…" : "I did it, try again"}
+          </button>
+          <p className="mt-2 text-slate-400">Anyone with the link can then see standings, box scores and team pages. Nobody can join or change anything, and you can switch it back any time (rosters here stop updating if you do).</p>
         </div>
       </details>
       <details className={box} name="espn-private">
-        <summary className={head}>{n(2)}Have the commissioner open it up</summary>
+        <summary className={head}>{n(2)}Someone else is the commissioner</summary>
         <div className={body}>
-          One switch, <b>Make League Viewable to Public</b>, and the league link is all anyone needs. It&apos;s view-only.
-          <div className="mt-3"><CopyButton text={COMMISH_TEXT} label="Copy a message to send them" primary /></div>
+          Send them this. It has their settings link and the exact steps. Once they&apos;ve done it, try again here.
+          <div className="mt-3 flex flex-wrap gap-2">
+            <CopyButton text={askCommish(leagueId)} label="Copy the message" primary />
+            <button type="button" onClick={onRetry} disabled={busy} className="rounded-lg bg-slate-800 px-3.5 py-2.5 text-sm font-bold text-slate-100 hover:bg-slate-700 disabled:opacity-60">Try again</button>
+          </div>
         </div>
       </details>
       <details className={box} name="espn-private">
-        <summary className={head}>{n(3)}Connect once on a computer</summary>
+        <summary className={head}>{n(3)}A leaguemate already uses Future Fantasy</summary>
+        <div className={body}>
+          Ask them to tap <b>Share with your league</b> in their settings and text you the link. Open it, tap your team, done.
+        </div>
+      </details>
+      <details className={box} name="espn-private">
+        <summary className={head}>{n(4)}Keep it private: connect once on a computer</summary>
         <div className={body}>
           <p className="mb-2">Do this once, then use <b>Share with your league</b> to send the link to your own phone and your friends. Phones can do it too, in a few more taps.</p>
           <Bookmark />
         </div>
       </details>
       <details className={box} name="espn-private">
-        <summary className={head}>{n(4)}Paste ESPN cookies by hand</summary>
+        <summary className={head}>{n(5)}Paste ESPN cookies by hand</summary>
         <div className={body}><PasteCookies onLogin={onLogin} busy={busy} /></div>
       </details>
     </div>

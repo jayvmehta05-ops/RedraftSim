@@ -173,7 +173,7 @@ export default function LeagueHub(props: {
       )}
       {league && !offseason && <LoanPrompt board={props.board} league={league} myManager={myManager} onLeagueEdit={props.onLeagueEdit} />}
       {needsLogin && league?.provider === "espn" && (
-        <EspnPrivateHelp refreshing busy={refreshing} error={refreshError && /rejected/i.test(refreshError) ? refreshError : null} onLogin={(a, remember) => { if (remember) rememberEspnAuth(a); refresh(a); }} />
+        <EspnPrivateHelp leagueId={league.leagueId} onRetry={() => refresh()} refreshing busy={refreshing} error={refreshError && /rejected/i.test(refreshError) ? refreshError : null} onLogin={(a, remember) => { if (remember) rememberEspnAuth(a); refresh(a); }} />
       )}
       {league && league.provider !== "manual" && !needsLogin && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">

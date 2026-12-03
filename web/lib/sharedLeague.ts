@@ -45,7 +45,7 @@ export function detectImport(text: string, tab: "sleeper" | "espn"): ImportTarge
   if (/espn\.(com|go)/i.test(t)) return { kind: "bad", why: "That ESPN link has no league number (leagueId=…) in it. Open your league's page first, then copy the address." };
   if (/^\d{15,}$/.test(t)) return { kind: "sleeper", id: t };
   if (tab === "espn") {
-    return /^\d{3,12}$/.test(t) ? { kind: "espn", id: t } : { kind: "bad", why: "Paste your ESPN league link, or just its number." };
+    return /^\d{3,12}$/.test(t) ? { kind: "espn", id: t } : { kind: "bad", why: "Enter your league ID: just the number from the ESPN app (League → League Info)." };
   }
   if (/^@?[A-Za-z0-9_]{2,40}$/.test(t)) return { kind: "sleeperUser", name: t.replace(/^@/, "") };
   return { kind: "bad", why: "Type your Sleeper username, or paste your league's link." };

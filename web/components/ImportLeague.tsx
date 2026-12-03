@@ -38,7 +38,7 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
 
   const finish = (l: ImportedLeague) => { setText(""); setChoices(null); setPrivateId(null); setConnected(false); onImport(l); };
 
-  const importEspn = async (id: string, login?: EspnAuth, remember = true) => {
+  const importEspn = async (id: string, login?: EspnAuth, remember = true, retry = false) => {
     setBusy("Loading your ESPN league…");
     setError(null);
     const auth = login ?? savedEspnAuth();
@@ -53,6 +53,7 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
     } else if (r.needsLogin) {
       setPrivateId(id);
       if (login) setError(r.error ?? null);
+      else if (retry) setError("ESPN still says this league is private. Check that the setting says Yes and was saved, then try again in a minute.");
     } else setError(r.error ?? "Import failed");
   };
   const importSleeper = async (id: string, mine?: string) => {
@@ -91,7 +92,7 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
       </div>
       {connected && (
         <p className="ff-pop mb-3 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200 ring-1 ring-emerald-500/30">
-          ✓ ESPN connected. {text ? <>Tap <b>Add league</b> to finish.</> : "Paste your league link to finish."}
+          ✓ ESPN connected. {text ? <>Tap <b>Add league</b> to finish.</> : "Enter your league ID to finish."}
         </p>
       )}
       <div className="flex gap-1 rounded-xl bg-slate-800/70 p-1">
@@ -104,10 +105,10 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
       </div>
       <form onSubmit={(e) => { e.preventDefault(); if (!busy) void run(); }} className="mt-3">
         <label className="block text-sm font-medium text-slate-200">
-          {tab === "sleeper" ? "Your Sleeper username" : "Your ESPN league link"}
+          {tab === "sleeper" ? "Your Sleeper username" : "Your ESPN league ID"}
           {/* 16px text: smaller makes iPhones zoom the page in */}
           <input value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            placeholder={tab === "sleeper" ? "username, or a league link" : "fantasy.espn.com/…leagueId=12345"}
+            placeholder={tab === "sleeper" ? "username, or a league link" : "number, or any league link"}
             className="mt-1.5 w-full rounded-xl bg-slate-800 px-3.5 py-3 text-base text-white ring-1 ring-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         </label>
         <button type="submit" disabled={!!busy || !text.trim()}
@@ -118,7 +119,7 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
       <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
         {tab === "sleeper"
           ? "No password needed. Works for every Sleeper league."
-          : <>In your phone&apos;s browser, open your league at <b>fantasy.espn.com</b> and copy the address. The invite link your commissioner texted you works too.</>}
+          : <>In the ESPN app: <b>League</b> tab → <b>League Info</b>. The League ID is shown there. An old invite link works too.</>}
       </p>
       {error && !privateId && <p role="alert" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-200 ring-1 ring-rose-500/25">{error}</p>}
       {choices && (
@@ -135,7 +136,7 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
           </div>
         </div>
       )}
-      {privateId && <div className="mt-4"><EspnPrivateHelp busy={!!busy} error={error} onLogin={(a, remember) => importEspn(privateId, a, remember)} /></div>}
+      {privateId && <div className="mt-4"><EspnPrivateHelp leagueId={privateId} onRetry={() => importEspn(privateId, undefined, true, true)} busy={!!busy} error={error} onLogin={(a, remember) => importEspn(privateId, a, remember)} /></div>}
       <p className="mt-4 text-[13px] text-slate-400">
         Yahoo, NFL.com or somewhere else?{" "}
         <button onClick={onOpenEditor} className="font-semibold text-emerald-400 hover:underline">Set your league up by hand</button>

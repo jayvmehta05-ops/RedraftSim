@@ -34,7 +34,7 @@ export const LEAGUE_HELP: Record<LeagueSection, { name: string; what: string }> 
 };
 
 export const START_STEPS = [
-  { title: "Import your league", body: "Type your Sleeper username or paste your ESPN league link. If a leaguemate already uses the site, just open the league link they send you." },
+  { title: "Import your league", body: "Type your Sleeper username or enter your ESPN league ID (ESPN app: League → League Info). If a leaguemate already uses the site, just open the league link they send you." },
   { title: "Pick your team", body: "Choose which team is yours so the tools know whose lineup to help." },
   { title: "Open My League", body: "Start/Sit for this week's lineup, Waivers for pickups, Rosters and Trades for deals." },
 ];

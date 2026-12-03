@@ -58,7 +58,13 @@ export async function importFrom(provider: string, id: string, season: number, a
 
 export async function fetchLatest(league: ImportedLeague, auth?: EspnAuth | null): Promise<RefreshResult> {
   if (league.provider === "manual") return { error: "Hand-made leagues have nothing to refresh." };
-  const direct = await importFrom(league.provider, league.leagueId, Number(league.season), auth ?? savedEspnAuth());
+  const saved = savedEspnAuth();
+  let direct = await importFrom(league.provider, league.leagueId, Number(league.season), auth ?? saved);
+  // An expired saved login shouldn't block a league that has since been made public
+  if (direct.needsLogin && saved && !auth) {
+    const open = await importFrom(league.provider, league.leagueId, Number(league.season), null);
+    if (open.league) direct = open;
+  }
   // Private ESPN league opened from a leaguemate's link: the shared copy is as fresh as the sharer's last visit
   if (direct.needsLogin && league.share && !auth) {
     try {
