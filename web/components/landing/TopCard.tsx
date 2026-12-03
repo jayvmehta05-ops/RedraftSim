@@ -51,7 +51,7 @@ export default function TopCard({ lists, target }: { lists: Record<Filter, TopRo
             </li>
           ))}
         </ol>
-        <Link href="/app" className="mt-3 block rounded-xl py-2 text-center text-xs font-semibold text-emerald-300 hover:bg-slate-900">
+        <Link href="/app#board" className="mt-3 block rounded-xl py-2 text-center text-xs font-semibold text-emerald-300 hover:bg-slate-900">
           See the full board →
         </Link>
       </div>

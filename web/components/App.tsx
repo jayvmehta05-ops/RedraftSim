@@ -25,7 +25,7 @@ import DraftHub from "./DraftHub";
 import SettingsDrawer from "./SettingsDrawer";
 import LeagueHub from "./LeagueHub";
 import TrendTracker from "./TrendTracker";
-import Welcome from "./Welcome";
+import StartHere from "./StartHere";
 import { IconBoard, IconMock, IconSettings, IconSwap, Logo } from "./icons";
 import { TARGET } from "@/lib/season";
 import { readNav, writeNav } from "@/lib/nav";
@@ -106,6 +106,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
   const defaults = useMemo(() => defaultToggles(config), [config]);
   const [toggles, setToggles] = useState<Toggles>(defaults);
   const [tab, setTab] = useState<Tab>("board");
+  const [ready, setReady] = useState(false); // saved league and URL read; until then we don't know which page to show
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -119,8 +120,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
   // Restore an imported league (best effort)
   useEffect(() => {
     // Came back from the ESPN bookmark: save the login on this device and open the import screen, prefilled
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (consumeEspnConnect(rememberEspnAuth)) setSettingsOpen(true);
+    const connected = consumeEspnConnect(rememberEspnAuth);
     try {
       const saved = localStorage.getItem(LEAGUE_KEY);
       let active: ImportedLeague | null = saved ? JSON.parse(saved) : null;
@@ -142,6 +142,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         save(LEAGUE_KEY, active); save(SAVED_KEY, all); save(MYS_KEY, mys); save(ME_KEY, me);
         save(STORAGE_KEY, null); // start from this league's own scoring
       }
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLeague(active);
       setMyManager(me);
       setSavedLeagues(all);
@@ -153,11 +154,15 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
       // people with a league come back for their league: open there
       const nav = readNav();
       const p = seasonPhase(data.meta.throughWeek, active, 0).phase;
-      if (nav.tab && (nav.tab !== "keepers" || keeperOn(active, storedKeeper))) setTab(nav.tab);
-      else if (active && me && p !== "preseason" && p !== "offseason") { setTab("trades"); writeNav("trades", null, true); }
+      if (connected && active) setSettingsOpen(true);
+      if (connected && !active) { setTab("trades"); writeNav("trades", null, true); } // the add-league screen, prefilled
+      else if (nav.tab && (nav.tab !== "keepers" || keeperOn(active, storedKeeper))) setTab(nav.tab);
+      // New here: start with the one question that matters
+      else if (!active || (me && p !== "preseason" && p !== "offseason")) { setTab("trades"); writeNav("trades", null, true); }
     } catch {
       /* storage unavailable */
     }
+    setReady(true);
   }, [data.meta.throughWeek]);
   const storeSaved = (next: Record<string, ImportedLeague>) => {
     setSavedLeagues(next);
@@ -296,6 +301,15 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     ...(cfg.scoring.te_premium ? [`TE +${cfg.scoring.te_premium}`] : []),
   ];
 
+  // Add a league, then go straight to it (it asks which team is yours if we couldn't tell)
+  const addLeague = (lg: ImportedLeague | null) => {
+    importLeague(lg);
+    if (!lg) return;
+    setSettingsOpen(false);
+    writeNav("trades", null, true);
+    setTab("trades");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
   // Which way the last page change went, so the new page slides in from that side (0 = just fade)
   const [dir, setDir] = useState<-1 | 0 | 1>(0);
   const go = (t: Tab) => {
@@ -336,13 +350,13 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
   const [swipeHint, setSwipeHint] = useState(false);
   useEffect(() => {
     try {
-      if (window.innerWidth > 1023 || localStorage.getItem("redraft27.swipeHint")) return;
+      if (!league || !myManager || window.innerWidth > 1023 || localStorage.getItem("redraft27.swipeHint")) return;
       localStorage.setItem("redraft27.swipeHint", "1");
     } catch { return; }
     const show = setTimeout(() => setSwipeHint(true), 1200);
     const hide = setTimeout(() => setSwipeHint(false), 5200);
     return () => { clearTimeout(show); clearTimeout(hide); };
-  }, []);
+  }, [league, myManager]);
   // Browser Back / Forward move between tabs instead of leaving the app
   useEffect(() => {
     const onPop = () => { setDir(0); setTab(readNav().tab ?? "board"); };
@@ -374,7 +388,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
           <div className="ml-auto flex items-center gap-2"><AccountButton /></div>
           <div className="hidden sm:block"><HelpButton onClick={() => setHelpOpen(true)} /></div>
           <div className="hidden sm:block lg:hidden"><FeedbackButton inline context={{ tab, league: league ? league.provider : "none" }} /></div>
-          <button onClick={() => setSettingsOpen(true)}
+          <button onClick={() => (league ? setSettingsOpen(true) : go("trades"))}
             className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition ${nonDefault || league ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40 hover:bg-emerald-500/20" : "bg-slate-900 text-slate-200 ring-slate-700 hover:bg-slate-800"}`}>
             <IconSettings className="h-4 w-4" />
             {league ? <span className="hidden sm:inline">Your league</span> : <><span className="sm:hidden">Add league</span><span className="hidden sm:inline">Add your league</span></>}
@@ -389,6 +403,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
                 <div role="menu" className="ff-pop absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl bg-slate-900 py-1 text-sm shadow-xl ring-1 ring-slate-700">
                   {[
                     ["How it works", () => setHelpOpen(true)],
+                    ["Settings", () => setSettingsOpen(true)],
                     ["Send feedback", () => setFeedbackOpen(true)],
                     ...(install.offer ? [["Install app", () => setInstallOpen(true)]] : []),
                   ].map(([label, fn]) => (
@@ -424,15 +439,16 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         </div>
         )}
       <main key={tab === "lab" ? "mock" : tab} className={`${dir > 0 ? "ff-slide-next" : dir < 0 ? "ff-slide-prev" : "ff-view"} mx-auto max-w-7xl px-4 pb-28 pt-5 lg:pb-10`}>
-        {tab === "board" && (
-          <Welcome onImport={() => setSettingsOpen(true)} onMock={() => go("mock")} onLive={() => go("live")} onHelp={() => setHelpOpen(true)} />
+        {!ready && <p className="py-16 text-center text-sm text-slate-500">Loading…</p>}
+        {tab === "trades" && !league && ready && (
+          <StartHere onImport={addLeague} onOpenEditor={() => setEditorOpen(true)} onBoard={() => go("board")} onMock={() => go("mock")} />
         )}
-        {tab === "board" && <BigBoard board={board} cfg={cfg} nonDefault={nonDefault} showEspn={m.publication?.show_espn_fields !== false} />}
+        {ready && tab === "board" && <BigBoard board={board} cfg={cfg} nonDefault={nonDefault} showEspn={m.publication?.show_espn_fields !== false} />}
         {(tab === "mock" || tab === "lab") && <DraftHub mode={tab} board={board} cfg={cfg} leaguemates={leaguemates} myManager={myManager} leagueName={league?.name ?? null} onOpenEditor={() => setEditorOpen(true)}
           onTuneLeaguemate={(id, ids) => setOverrides({ ...overrides, [id]: applyMateIssues(overrides[id] ?? overrideFromLearned(learned.find((l) => l.managerId === id)), ids) })} />}
         {tab === "live" && <LiveDraft board={board} cfg={cfg} />}
-        {tab === "trades" && (
-          <LeagueHub board={board} cfg={cfg} league={league} myManager={myManager} leaguemates={leaguemates}
+        {tab === "trades" && league && (
+          <LeagueHub key={leagueKey(league)} board={board} cfg={cfg} league={league} myManager={myManager} leaguemates={leaguemates}
             throughWeek={m.throughWeek} keeper={keeper} onOpenSettings={() => setSettingsOpen(true)} swipeRef={leagueSwipe}
             onLeagueRefreshed={refreshLeague} onChooseManager={chooseManager} onOpenEditor={() => setEditorOpen(true)} onLeagueEdit={editLeague} />
         )}
@@ -479,19 +495,19 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         </div>
       )}
 
-      {!swipeHint && <InstallBanner onOpen={() => setInstallOpen(true)} />}
+      {!swipeHint && league && myManager && <InstallBanner onOpen={() => setInstallOpen(true)} />}
       {installOpen && <InstallSheet onClose={() => setInstallOpen(false)} />}
       <FeedbackButton context={{ tab, league: league ? league.provider : "none" }} />
       <FeedbackButton open={feedbackOpen} onOpenChange={setFeedbackOpen} context={{ tab, league: league ? league.provider : "none" }} />
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} toggles={toggles} defaults={defaults}
         onChange={updateToggles} cfg={cfg} replacement={replacement}
-        league={league} onImport={importLeague} myManager={myManager} onChooseManager={(id) => chooseManager(id)}
+        league={league} onImport={addLeague} myManager={myManager} onChooseManager={(id) => chooseManager(id)}
         onShare={(share) => { if (league) editLeague({ ...league, share }); }}
         savedLeagues={Object.entries(savedLeagues).map(([key, l]) => ({ key, name: l.name, provider: l.provider }))}
         activeKey={league ? leagueKey(league) : null} onSwitchLeague={switchLeague} keeper={keeper} onKeeper={setKeeper}
         onOpenEditor={() => { setSettingsOpen(false); setEditorOpen(true); }} />
       <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} onGo={(t) => go(t)} hasLeague={!!league}
-        hasTeam={!!league && !!myManager && league.managers.some((x) => x.id === myManager)} keeper={keeper} onOpenSettings={() => setSettingsOpen(true)} />
+        hasTeam={!!league && !!myManager && league.managers.some((x) => x.id === myManager)} keeper={keeper} onOpenSettings={() => go("trades")} />
       <LeagueEditor open={editorOpen} onClose={() => setEditorOpen(false)} board={board} cfg={cfg} league={league}
         learned={learned} overrides={overrides} onOverrides={setOverrides} onLeagueChange={editLeague} myManager={myManager} />
     </div>

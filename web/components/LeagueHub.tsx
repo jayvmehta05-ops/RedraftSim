@@ -16,6 +16,7 @@ import { LoanPrompt } from "./Loans";
 import MyTeam from "./MyTeam";
 import PlayoffOdds from "./PlayoffOdds";
 import StartSit from "./StartSit";
+import TeamPicker from "./TeamPicker";
 import PowerRankings from "./PowerRankings";
 import TradeAssistant from "./TradeAssistant";
 import Waivers from "./Waivers";
@@ -36,13 +37,12 @@ export default function LeagueHub(props: {
   /** lets the app's phone swipe step through these tools before moving to the next tab */
   swipeRef?: React.RefObject<SwipeTarget | null>;
 }) {
-  // Open on what matters for this point in the season: lineups once trading is over, rosters before that
-  // A link or refresh (/app#league/odds) opens that tool; otherwise what matters for this point in the season
+  // A link or refresh (/app#league/odds) opens that tool; otherwise this week's lineup in season, rosters before it
   const [section, setSectionState] = useState<Section>(() => {
     const fromUrl = readNav().section;
     if (fromUrl) return fromUrl;
     const p = seasonPhase(props.throughWeek, props.league, 0);
-    return p.phase === "playoffs" || (p.phase === "stretch" && !p.tradesOpen) ? "startsit" : "team";
+    return p.phase === "preseason" || p.phase === "offseason" ? "team" : "startsit";
   });
   const [secDir, setSecDir] = useState<-1 | 0 | 1>(0); // slide direction for the next tool's entrance
   const ORDER = LEAGUE_GROUPS.flatMap((g) => g.ids); // left-to-right order, as the picker shows them
@@ -140,6 +140,17 @@ export default function LeagueHub(props: {
   // Redraft rosters reset after the season, so in-season tools pause until next season (keeper leagues look ahead)
   const offseason = phase.phase === "offseason" && !props.keeper && section !== "luck";
 
+  // Just added: one tap to say which team is yours, then everything opens
+  if (league && ready && current.needsMe && !league.managers.some((m) => m.id === myManager)) {
+    return (
+      <div className="mx-auto max-w-md">
+        <p className="text-sm font-semibold text-emerald-400">✓ {league.name} added</p>
+        <h2 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">Which team is yours?</h2>
+        <div className="mt-4"><TeamPicker league={league} onPick={props.onChooseManager} /></div>
+        <button onClick={() => setSection("power")} className="mt-4 text-sm text-slate-400 underline hover:text-white">I&apos;m just looking</button>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       {/* Tools grouped by what you're trying to do, with a plain description of the open one */}

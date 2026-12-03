@@ -23,7 +23,7 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     title: "League settings and import",
     what: "Rankings change with your league's rules. A 6-point passing TD, superflex or TE premium league values players very differently.",
     how: [
-      "Open ⚙ Settings to flip FLEX count, superflex, PPR, passing TD points and TE premium; the whole site re-ranks instantly.",
+      "The app starts by asking for your league. To use it without one, open Settings to flip FLEX count, superflex, PPR, passing TD points and TE premium; the whole site re-ranks instantly.",
       "Or add your league. Sleeper: type your username and tap the league. ESPN: enter your league ID (ESPN app: League tab → League Info) or paste any league link. No codes for Sleeper or public ESPN leagues.",
       "Private ESPN league? If you're the commissioner, you don't need codes: on ESPN's website (not the app) go to League → Settings → Basic Settings → Edit Basic Settings, set public viewing to Yes and save. If you're not, send the commissioner the ready-made message, open a leaguemate's league link, or connect once on a computer.",
       "Share with your league (in Settings) makes a link your leaguemates open with no login: they tap their team and they're in. For private ESPN leagues, rosters on the link update when the person who shared it opens My League.",

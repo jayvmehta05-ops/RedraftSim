@@ -30,6 +30,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#020617",
+  viewportFit: "cover", // without this iPhones report no safe-area space, and the bottom tabs sit under the home bar
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

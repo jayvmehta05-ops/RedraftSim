@@ -68,7 +68,7 @@ export default function HelpPanel({ open, onClose, onGo, hasLeague, hasTeam, kee
                     <div className="font-semibold text-white">{s.title}</div>
                     <div className="mt-0.5 text-xs text-slate-400">{s.body}</div>
                     {i === 0 && !hasLeague && (
-                      <button onClick={() => { onClose(); onOpenSettings(); }} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400">Import my league</button>
+                      <button onClick={() => { onClose(); onOpenSettings(); }} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400">Add my league</button>
                     )}
                     {i === 2 && hasLeague && (
                       <button onClick={() => { onClose(); onGo("trades"); }} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400">Open My League</button>

@@ -148,9 +148,10 @@ function LeagueImport({ league, onImport, myManager, onChooseManager, onOpenEdit
         )}
         {league.provider !== "manual" && <ShareLeague league={league} onChange={onShare} />}
         {league.notes.length > 0 && (
-          <ul className="mt-3 space-y-0.5 text-[11px] text-amber-300/80">
-            {league.notes.map((n) => <li key={n}>• {n}</li>)}
-          </ul>
+          <details className="mt-3 text-xs text-slate-400">
+            <summary className="cursor-pointer py-1">Small print about this import</summary>
+            <ul className="mt-1 space-y-1">{league.notes.map((n) => <li key={n}>• {n}</li>)}</ul>
+          </details>
         )}
         <button onClick={onOpenEditor} className="mt-3 w-full rounded-lg bg-slate-800 py-2 text-sm font-semibold text-slate-200 ring-1 ring-slate-700 hover:bg-slate-700">
           Describe leaguemates &amp; edit rosters
@@ -215,6 +216,15 @@ export default function SettingsDrawer({ open, onClose, toggles, defaults, onCha
         <div className="flex-1 divide-y divide-slate-800 overflow-y-auto px-5">
           <LeagueImport open={open} league={league} onImport={onImport} myManager={myManager} onChooseManager={onChooseManager} onOpenEditor={onOpenEditor}
             savedLeagues={savedLeagues} activeKey={activeKey} onSwitchLeague={onSwitchLeague} onShare={onShare} />
+          <details open={!league} className="group py-1">
+            <summary className="flex cursor-pointer list-none items-center gap-2 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-white">Scoring and roster rules</span>
+                <span className="block text-xs text-slate-400">{league && league.provider !== "manual" ? "Copied from your league. Nothing to do here." : "Match these to your league."}</span>
+              </span>
+              <span className="text-slate-400 transition group-open:rotate-90" aria-hidden>›</span>
+            </summary>
+            <div className="divide-y divide-slate-800">
           <Seg label="League type" hint="keeper adds next-season value" value={keeper ? 1 : 0}
             options={[{ v: 0, label: "Redraft" }, { v: 1, label: "Keeper" }]} onPick={(v) => onKeeper(v === 1)} />
           <Seg label="FLEX spots" hint="RB / WR / TE" value={toggles.flexCount}
@@ -247,6 +257,8 @@ export default function SettingsDrawer({ open, onClose, toggles, defaults, onCha
               (dedicated slots × teams, plus FLEX spots allocated to the best remaining RB/WR/TE).
             </p>
           </div>
+            </div>
+          </details>
           <div className="py-4">
             <button
               onClick={() => onChange(defaults)}

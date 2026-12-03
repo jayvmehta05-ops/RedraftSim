@@ -10,8 +10,11 @@ import type { ImportedLeague } from "@/lib/types";
 import EspnPrivateHelp from "./EspnPrivateHelp";
 
 /** One box: a Sleeper username, or any league link. Figures out the rest. */
-export default function ImportLeague({ open, adding, onImport, onCancel, onOpenEditor }: {
-  open: boolean; adding: boolean; onImport: (l: ImportedLeague) => void; onCancel: () => void; onOpenEditor: () => void;
+export default function ImportLeague({ open, bare, adding, onImport, onCancel, onOpenEditor }: {
+  open: boolean; adding: boolean;
+  /** no heading: the page around it already has one */
+  bare?: boolean;
+  onImport: (l: ImportedLeague) => void; onCancel: () => void; onOpenEditor: () => void;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"sleeper" | "espn">("sleeper");
@@ -86,10 +89,10 @@ export default function ImportLeague({ open, adding, onImport, onCancel, onOpenE
 
   return (
     <div className="py-4">
-      <div className="mb-2 flex items-center justify-between">
+      {!bare && <div className="mb-2 flex items-center justify-between">
         <h3 className="text-base font-semibold text-white">{adding ? "Add another league" : "Add your league"}</h3>
         {adding && <button onClick={onCancel} className="px-2 py-1 text-sm text-slate-400 hover:text-white">Cancel</button>}
-      </div>
+      </div>}
       {connected && (
         <p className="ff-pop mb-3 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200 ring-1 ring-emerald-500/30">
           ✓ ESPN connected. {text ? <>Tap <b>Add league</b> to finish.</> : "Enter your league ID to finish."}

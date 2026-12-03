@@ -88,15 +88,20 @@ export function InstallSheet({ onClose }: { onClose: () => void }) {
 }
 
 const BANNER_KEY = "redraft27.installBanner";
+const FIRST_KEY = "redraft27.firstVisit";
 
 /** One-time, dismissible nudge on phones (never when already installed). */
 export function InstallBanner({ onOpen }: { onOpen: () => void }) {
   const inst = useInstall();
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
-    let seen = false;
-    try { seen = localStorage.getItem(BANNER_KEY) === "1"; } catch { /* private mode */ }
-    // Wait a moment so it doesn't land on top of the first impression
+    let seen = true;
+    // Only from a later day's visit: someone who came back wants it, a first-time visitor just loses screen space
+    try {
+      const first = Number(localStorage.getItem(FIRST_KEY));
+      if (!first) localStorage.setItem(FIRST_KEY, String(Date.now()));
+      seen = !first || Date.now() - first < 12 * 3600_000 || localStorage.getItem(BANNER_KEY) === "1";
+    } catch { /* private mode */ }
     const t = setTimeout(() => setHidden(seen), 4000);
     return () => clearTimeout(t);
   }, []);
