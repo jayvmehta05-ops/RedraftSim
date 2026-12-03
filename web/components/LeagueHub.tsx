@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { type EspnAuth, fetchLatest, isStale, rememberEspnAuth, savedEspnAuth } from "@/lib/refresh";
+import { AUTO_REFRESH_MS, type EspnAuth, fetchLatest, isStale, rememberEspnAuth, savedEspnAuth } from "@/lib/refresh";
 import type { LeaguemateProfile } from "@/lib/leaguemates";
 import { LEAGUE_GROUPS, LEAGUE_HELP } from "@/lib/help";
 import { seasonPhase } from "@/lib/phase";
 import { readNav, writeNav } from "@/lib/nav";
 import { SOURCE, TARGET } from "@/lib/season";
 import type { ImportedLeague, LeagueConfig, RankedPlayer } from "@/lib/types";
+import EspnPrivateHelp from "./EspnPrivateHelp";
 import Glide from "./Glide";
 import type { SwipeTarget } from "./useSwipePages";
 import LuckMeter from "./LuckMeter";
@@ -20,41 +21,8 @@ import TradeAssistant from "./TradeAssistant";
 import Waivers from "./Waivers";
 
 type Section = "team" | "startsit" | "trades" | "waivers" | "power" | "odds" | "luck";
-const SHORT: Partial<Record<Section, string>> = { power: "Rankings", odds: "Playoffs", luck: "Luck" }; // phone labels
+const SHORT: Partial<Record<Section, string>> = { power: "Power", odds: "Playoffs", luck: "Luck" }; // phone labels
 
-
-/** Shown when ESPN needs fresh login cookies for a private league; retries the refresh on submit. */
-function EspnLogin({ onSubmit, busy, error }: { onSubmit: (a: EspnAuth, remember: boolean) => void; busy: boolean; error: string | null }) {
-  const [s2, setS2] = useState("");
-  const [swid, setSwid] = useState("");
-  const [remember, setRemember] = useState(true);
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (s2.trim() && swid.trim()) onSubmit({ espnS2: s2.trim(), swid: swid.trim() }, remember); }}
-      className="rounded-xl bg-amber-500/10 p-4 ring-1 ring-amber-500/30">
-      <div className="text-sm font-semibold text-amber-200">ESPN needs your login to refresh this private league</div>
-      <p className="mt-1 text-xs text-slate-400">
-        {error ?? "Your saved ESPN cookies are missing or expired (they expire when you log out of ESPN)."} On a computer, open fantasy.espn.com
-        while logged in → F12 → Application → Cookies → espn.com → copy <b>espn_s2</b> and <b>SWID</b>.
-      </p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <input value={s2} onChange={(e) => setS2(e.target.value)} placeholder="espn_s2" type="password" autoComplete="off"
-          className="rounded-md bg-slate-900 px-2 py-1.5 text-xs text-white ring-1 ring-slate-700 placeholder:text-slate-500" />
-        <input value={swid} onChange={(e) => setSwid(e.target.value)} placeholder="SWID, like {XXXXXXXX-...}" autoComplete="off"
-          className="rounded-md bg-slate-900 px-2 py-1.5 text-xs text-white ring-1 ring-slate-700 placeholder:text-slate-500" />
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-xs text-slate-300">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-emerald-500" />
-          Remember on this device
-        </label>
-        <button type="submit" disabled={busy || !s2.trim() || !swid.trim()}
-          className="ml-auto rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-600">
-          {busy ? "Refreshing…" : "Update login & refresh"}
-        </button>
-      </div>
-    </form>
-  );
-}
 
 /** "My League": trades, waivers and power rankings for an imported (or hand-made) league. */
 export default function LeagueHub(props: {
@@ -115,23 +83,27 @@ export default function LeagueHub(props: {
       onLeagueRefreshed(r.league);
       setNeedsLogin(false);
     } else {
-      setNeedsLogin(!!r.needsLogin);
-      // A failed automatic refresh stays quiet unless ESPN needs a login
-      if (!auto || r.needsLogin) setRefreshError(r.error ?? "Refresh failed");
+      // A failed automatic refresh stays quiet, unless the ESPN login saved on this device has expired
+      const expired = !!r.needsLogin && !!savedEspnAuth();
+      setNeedsLogin(!!r.needsLogin && (!auto || expired));
+      if (!auto || expired) setRefreshError(r.error ?? "Refresh failed");
     }
   };
 
   // Keep rosters current: refresh in the background (from this browser) when they're more than a few minutes old,
   // on opening My League, on coming back to the tab, and periodically while it's open.
+  const lastTry = useRef(0);
   const latest = useRef({ league, refreshing, refresh });
   useEffect(() => { latest.current = { league, refreshing, refresh }; });
   const leagueId = league ? `${league.provider}:${league.leagueId}` : "";
   useEffect(() => {
+    lastTry.current = 0;
     const check = () => {
       const { league: lg, refreshing: busy, refresh: run } = latest.current;
       setNow(Date.now());
       if (!lg || busy || document.visibilityState !== "visible" || !isStale(lg, Date.now())) return;
-      if (lg.provider === "espn" && !savedEspnAuth()) return; // don't nag before the user tries a manual refresh
+      if (Date.now() - lastTry.current < AUTO_REFRESH_MS) return; // a shared copy can stay old; don't re-ask every minute
+      lastTry.current = Date.now();
       void run(null, true);
     };
     const t = setTimeout(check, 0);
@@ -195,18 +167,18 @@ export default function LeagueHub(props: {
           <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${phase.phase === "playoffs" ? "animate-pulse bg-amber-400" : "bg-emerald-400"}`} aria-hidden />
           <div className="min-w-0 text-xs">
             <div className="font-semibold text-white">{phase.headline}</div>
-            <div className="mt-0.5 text-slate-400">{phase.tip}</div>
+            <div className="mt-0.5 hidden text-slate-400 sm:block">{phase.tip}</div>
           </div>
         </div>
       )}
       {league && !offseason && <LoanPrompt board={props.board} league={league} myManager={myManager} onLeagueEdit={props.onLeagueEdit} />}
       {needsLogin && league?.provider === "espn" && (
-        <EspnLogin busy={refreshing} error={refreshError && /rejected/i.test(refreshError) ? refreshError : null} onSubmit={(a, remember) => { if (remember) rememberEspnAuth(a); refresh(a); }} />
+        <EspnPrivateHelp refreshing busy={refreshing} error={refreshError && /rejected/i.test(refreshError) ? refreshError : null} onLogin={(a, remember) => { if (remember) rememberEspnAuth(a); refresh(a); }} />
       )}
       {league && league.provider !== "manual" && !needsLogin && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className={`h-1.5 w-1.5 rounded-full ${refreshing ? "animate-pulse bg-amber-400" : "bg-emerald-400"}`} aria-hidden />
-          {refreshing ? "Updating rosters…" : <>Rosters from {league.provider === "espn" ? "ESPN" : "Sleeper"} {ago ? `updated ${ago}` : ""} · auto-refresh every 10 min</>}
+          {refreshing ? "Updating rosters…" : <>{league.provider === "espn" ? "ESPN" : "Sleeper"} rosters {ago ? `updated ${ago}` : ""}<span className="hidden sm:inline">· auto-refresh every 10 min</span></>}
           {!refreshing && (
             <button onClick={() => refresh()} className="rounded-md px-2 py-0.5 font-semibold text-emerald-400 hover:bg-slate-900 hover:text-emerald-300">Refresh now</button>
           )}

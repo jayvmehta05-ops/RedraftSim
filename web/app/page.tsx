@@ -35,7 +35,7 @@ const FAQ = [
   ["Why a board for next season already?", `Because the best time to plan is before everyone else does. The ${TARGET} board updates every Tuesday from this season's games, so you can watch values move all year.`],
   ["Are the projections guaranteed?", "No. They're model estimates from public data and they will miss sometimes. How they've done on past seasons is published on the Accuracy page, good and bad."],
   ["How current are my league's rosters?", "They refresh from Sleeper or ESPN every 10 minutes while you're using My League, and there's a Refresh now button. A trade stuck in your platform's review period appears once it goes through."],
-  ["Why does it ask for my ESPN cookies?", "Only for private ESPN leagues, which ESPN won't share without your login. The cookies stay on your device and are never stored on our servers or in your account."],
+  ["My ESPN league is private. Do I need codes?", "Usually not. If one leaguemate has connected the league, they can send you a league link: open it, tap your team, done. Or your commissioner can make the league viewable to the public. Only the first person to connect a private league needs an ESPN login, and it stays on their device."],
   ["What isn't covered?", "Kickers and defenses aren't projected, and some bonus scoring rules aren't modeled. The app tells you which of your league's rules it approximates."],
   ["Does it cost anything?", "No. Free, no ads, no gambling. Sign in with Google only if you want your leagues on every device."],
 ];
@@ -264,7 +264,7 @@ export default function Landing() {
           <Link href="/privacy" className="hover:text-slate-300">Privacy</Link>
           <Link href="/terms" className="hover:text-slate-300">Terms</Link>
           <FeedbackButton link context={{ page: "home" }} />
-          <span className="w-full text-slate-600 sm:ml-auto sm:w-auto">Not affiliated with or endorsed by the NFL, ESPN, Sleeper or Yahoo.</span>
+          <span className="w-full text-slate-500 sm:ml-auto sm:w-auto">Not affiliated with or endorsed by the NFL, ESPN, Sleeper or Yahoo.</span>
         </div>
       </footer>
     </div>

@@ -115,8 +115,8 @@ export default function LuckMeter({ league, myManager, onRefresh, refreshing }: 
                       </span>
                     </div>
                   </td>
-                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsFor, 0)} <span className="text-[10px] text-slate-600">#{r.pfRank}</span></td>
-                  <td className="hidden px-4 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsAgainst, 0)} <span className="text-[10px] text-slate-600">#{r.paRank}</span></td>
+                  <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsFor, 0)} <span className="text-[10px] text-slate-500">#{r.pfRank}</span></td>
+                  <td className="hidden px-4 py-2.5 text-right tabular-nums text-slate-400 sm:table-cell">{fmt(r.pointsAgainst, 0)} <span className="text-[10px] text-slate-500">#{r.paRank}</span></td>
                 </tr>
               );
             })}

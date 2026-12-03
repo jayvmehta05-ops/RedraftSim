@@ -17,7 +17,7 @@ import { type SwipeTarget, useSwipePages } from "./useSwipePages";
 import BigBoard from "./BigBoard";
 import HelpPanel, { HelpButton } from "./HelpPanel";
 import LeagueEditor from "./LeagueEditor";
-import { LEAGUE_GROUPS, MAIN_HELP } from "@/lib/help";
+import { LEAGUE_GROUPS } from "@/lib/help";
 import FeedbackButton from "./Feedback";
 import KeeperCalc from "./KeeperCalc";
 import LiveDraft from "./LiveDraft";
@@ -26,21 +26,29 @@ import SettingsDrawer from "./SettingsDrawer";
 import LeagueHub from "./LeagueHub";
 import TrendTracker from "./TrendTracker";
 import Welcome from "./Welcome";
-import { IconBoard, IconKeeper, IconLive, IconMock, IconSettings, IconSwap, IconTrend, Logo } from "./icons";
+import { IconBoard, IconMock, IconSettings, IconSwap, Logo } from "./icons";
 import { TARGET } from "@/lib/season";
 import { readNav, writeNav } from "@/lib/nav";
 import { consumeEspnConnect } from "@/lib/espnConnect";
 import { rememberEspnAuth } from "@/lib/refresh";
+import { pushShared } from "@/lib/sharedLeague";
 import { InstallBanner, InstallSheet, useInstall } from "./InstallApp";
 
+// Left to right, the order a phone swipe walks through. Grouped into the three places people think in.
 const TABS = [
-  { id: "board", label: `${TARGET} Big Board`, mid: "Big Board", short: "Board", icon: IconBoard },
-  { id: "mock", label: "Mock Draft", mid: "Mock Draft", short: "Mock", icon: IconMock },
-  { id: "live", label: "Live Draft", mid: "Live Draft", short: "Live", icon: IconLive },
-  { id: "trades", label: "My League", mid: "My League", short: "League", icon: IconSwap },
-  { id: "keepers", label: "Keepers", mid: "Keepers", short: "Keepers", icon: IconKeeper },
-  { id: "trends", label: "Trends", mid: "Trends", short: "Trends", icon: IconTrend },
+  { id: "trades", label: "My League" },
+  { id: "board", label: "Rankings" },
+  { id: "trends", label: "Risers & fallers" },
+  { id: "mock", label: "Mock draft" },
+  { id: "lab", label: "Strategy lab" },
+  { id: "live", label: "Live draft" },
+  { id: "keepers", label: "Keepers" },
 ] as const;
+const GROUPS: { id: string; label: string; icon: typeof IconBoard; tabs: Tab[] }[] = [
+  { id: "league", label: "My League", icon: IconSwap, tabs: ["trades"] },
+  { id: "players", label: "Players", icon: IconBoard, tabs: ["board", "trends"] },
+  { id: "draft", label: "Draft", icon: IconMock, tabs: ["mock", "lab", "live", "keepers"] },
+];
 type Tab = (typeof TABS)[number]["id"];
 const STORAGE_KEY = "redraft27.toggles";
 const KEEPER_KEY = "redraft27.keeperMode"; // site-wide keeper mode when no league is imported
@@ -49,6 +57,7 @@ const ME_KEY = "redraft27.myManager";
 const PROFILES_KEY = "redraft27.profiles";
 const SAVED_KEY = "redraft27.savedLeagues"; // { "<provider>:<leagueId>": ImportedLeague }
 const MYS_KEY = "redraft27.myManagers";     // { "<provider>:<leagueId>": managerId } // { "<provider>:<leagueId>": { managerId: ProfileOverride } }
+const JOIN_KEY = "redraft.joinLeague"; // handed over by components/JoinLeague.tsx
 const leagueKey = (l: ImportedLeague | null) => (l ? `${l.provider}:${l.leagueId}` : "none");
 
 /** The site's default config with an imported league's teams, roster, scoring and draft length applied. */
@@ -114,12 +123,25 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     if (consumeEspnConnect(rememberEspnAuth)) setSettingsOpen(true);
     try {
       const saved = localStorage.getItem(LEAGUE_KEY);
-      const active: ImportedLeague | null = saved ? JSON.parse(saved) : null;
+      let active: ImportedLeague | null = saved ? JSON.parse(saved) : null;
       const all: Record<string, ImportedLeague> = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "{}");
       const mys: Record<string, string> = JSON.parse(localStorage.getItem(MYS_KEY) ?? "{}");
-      const me = localStorage.getItem(ME_KEY);
+      let me = localStorage.getItem(ME_KEY);
       if (active && !all[leagueKey(active)]) all[leagueKey(active)] = active; // migrate single-league storage
       if (active && me && !mys[leagueKey(active)]) mys[leagueKey(active)] = me;
+      // Opened from a league link (/l/<code>): that league becomes the active one, alongside any others
+      const joined = sessionStorage.getItem(JOIN_KEY);
+      if (joined) {
+        sessionStorage.removeItem(JOIN_KEY);
+        const j = JSON.parse(joined) as { league: ImportedLeague; me: string | null };
+        const k = leagueKey(j.league);
+        active = keepRosterEdits(all[k] ?? null, j.league);
+        me = j.me ?? mys[k] ?? null;
+        all[k] = active;
+        if (me) mys[k] = me;
+        save(LEAGUE_KEY, active); save(SAVED_KEY, all); save(MYS_KEY, mys); save(ME_KEY, me);
+        save(STORAGE_KEY, null); // start from this league's own scoring
+      }
       setLeague(active);
       setMyManager(me);
       setSavedLeagues(all);
@@ -172,7 +194,16 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     const existing = savedLeagues[leagueKey(incoming)];
     if (existing) incoming = keepRosterEdits(existing, incoming);
     storeSaved({ ...savedLeagues, [leagueKey(incoming)]: incoming });
-    activate(incoming);
+    // Sleeper username or ESPN login tells us which team is yours
+    const key = leagueKey(incoming);
+    let mys = myManagers;
+    if (incoming.mine && !mys[key] && incoming.managers.some((m) => m.id === incoming.mine)) {
+      mys = { ...mys, [key]: incoming.mine };
+      setMyManagers(mys);
+      save(MYS_KEY, mys);
+    }
+    activate(incoming, mys);
+    pushShared(incoming);
     return incoming;
   };
   const switchLeague = (key: string) => {
@@ -197,6 +228,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     setLeague(merged);
     save(LEAGUE_KEY, merged);
     storeSaved({ ...savedLeagues, [leagueKey(merged)]: merged });
+    if (merged.fetchedAt !== league?.fetchedAt) pushShared(merged);
   };
   // From the leaguemate editor: a hand-made league is created, or an existing one is edited
   const editLeague = (lg: ImportedLeague) => {
@@ -274,6 +306,15 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
     if (t !== tab) writeNav(t); // re-tapping the open tab keeps its tool in the URL
     window.scrollTo({ top: 0, behavior: "instant" });
   };
+  const group = GROUPS.find((g) => g.tabs.includes(tab))!;
+  const groupTabs = tabs.filter((t) => group.tabs.includes(t.id));
+  // Tapping Draft or Rankings reopens the page you last used there
+  const lastIn = useRef<Record<string, Tab>>({});
+  useEffect(() => { lastIn.current[group.id] = tab; });
+  const openGroup = (g: (typeof GROUPS)[number]) => {
+    const back = lastIn.current[g.id];
+    go(g.id === group.id ? tab : back && tabs.some((t) => t.id === back) ? back : g.tabs[0]);
+  };
   // Phones: swipe sideways to the next / previous page. In My League that walks through its tools first.
   const leagueSwipe = useRef<SwipeTarget | null>(null);
   useSwipePages(() => {
@@ -323,10 +364,10 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
             </p>
           </div>
           <Glide as="nav" pill="rounded-lg bg-slate-800" className="ml-4 hidden items-center gap-1 lg:flex" aria-label="Sections">
-            {tabs.map((t) => (
-              <button key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined} title={MAIN_HELP[t.id].what} data-active={tab === t.id}
-                className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${tab === t.id ? "text-white" : "text-slate-400 hover:bg-slate-900/70 hover:text-white"}`}>
-                <span className="xl:hidden">{t.mid}</span><span className="hidden xl:inline">{t.label}</span>
+            {GROUPS.map((g) => (
+              <button key={g.id} onClick={() => openGroup(g)} aria-current={group.id === g.id ? "page" : undefined} data-active={group.id === g.id}
+                className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold ${group.id === g.id ? "text-white" : "text-slate-400 hover:text-white"}`}>
+                {g.label}
               </button>
             ))}
           </Glide>
@@ -336,7 +377,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
           <button onClick={() => setSettingsOpen(true)}
             className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition ${nonDefault || league ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40 hover:bg-emerald-500/20" : "bg-slate-900 text-slate-200 ring-slate-700 hover:bg-slate-800"}`}>
             <IconSettings className="h-4 w-4" />
-            {league ? <span className="hidden sm:inline">Your league</span> : <><span className="sm:hidden">Import</span><span className="hidden sm:inline">League settings</span></>}
+            {league ? <span className="hidden sm:inline">Your league</span> : <><span className="sm:hidden">Add league</span><span className="hidden sm:inline">Add your league</span></>}
           </button>
           {/* Phones: How it works and Send feedback live in a labeled menu so the header stays one clean row */}
           <div className="relative sm:hidden">
@@ -369,12 +410,25 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         </div>
       </header>
 
-      <main key={tab} className={`${dir > 0 ? "ff-slide-next" : dir < 0 ? "ff-slide-prev" : "ff-view"} mx-auto max-w-7xl px-4 pb-28 pt-5 lg:pb-10`}>
+      {/* Pages inside this group; outside <main> so switching pages slides only the content */}
+      {groupTabs.length > 1 && (
+        <div className="mx-auto max-w-7xl px-4 pt-4">
+          <Glide pill="rounded-lg bg-slate-700" className="no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-900 p-1 ring-1 ring-slate-800 sm:inline-flex" aria-label={group.label}>
+            {groupTabs.map((t) => (
+              <button key={t.id} onClick={() => go(t.id)} aria-pressed={tab === t.id} data-active={tab === t.id}
+                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-semibold sm:flex-none sm:px-4 ${tab === t.id ? "text-white" : "text-slate-400 hover:text-white"}`}>
+                {t.label}
+              </button>
+            ))}
+          </Glide>
+        </div>
+        )}
+      <main key={tab === "lab" ? "mock" : tab} className={`${dir > 0 ? "ff-slide-next" : dir < 0 ? "ff-slide-prev" : "ff-view"} mx-auto max-w-7xl px-4 pb-28 pt-5 lg:pb-10`}>
         {tab === "board" && (
           <Welcome onImport={() => setSettingsOpen(true)} onMock={() => go("mock")} onLive={() => go("live")} onHelp={() => setHelpOpen(true)} />
         )}
         {tab === "board" && <BigBoard board={board} cfg={cfg} nonDefault={nonDefault} showEspn={m.publication?.show_espn_fields !== false} />}
-        {tab === "mock" && <DraftHub board={board} cfg={cfg} leaguemates={leaguemates} myManager={myManager} leagueName={league?.name ?? null} onOpenEditor={() => setEditorOpen(true)}
+        {(tab === "mock" || tab === "lab") && <DraftHub mode={tab} board={board} cfg={cfg} leaguemates={leaguemates} myManager={myManager} leagueName={league?.name ?? null} onOpenEditor={() => setEditorOpen(true)}
           onTuneLeaguemate={(id, ids) => setOverrides({ ...overrides, [id]: applyMateIssues(overrides[id] ?? overrideFromLearned(learned.find((l) => l.managerId === id)), ids) })} />}
         {tab === "live" && <LiveDraft board={board} cfg={cfg} />}
         {tab === "trades" && (
@@ -386,7 +440,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         {tab === "trends" && <TrendTracker board={board} trends={trends} throughWeek={m.throughWeek} />}
       </main>
 
-      <footer className="mx-auto max-w-7xl px-4 pb-28 text-[11px] leading-relaxed text-slate-600 lg:pb-8">
+      <footer className="mx-auto max-w-7xl px-4 pb-28 text-[11px] leading-relaxed text-slate-500 lg:pb-8">
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <a href="/about" className="text-emerald-400/80 hover:text-emerald-300">About</a>
           <a href="/guide" className="text-emerald-400/80 hover:text-emerald-300">How it works</a>
@@ -407,12 +461,12 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
 
       {/* Phone / tablet: app-style bottom tabs */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden" aria-label="Sections">
-        <Glide pill="rounded-2xl bg-emerald-500/10" className="mx-auto grid max-w-lg px-1 py-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-          {tabs.map(({ id, short, icon: Icon }) => (
-            <button key={id} onClick={() => go(id)} aria-current={tab === id ? "page" : undefined} data-active={tab === id}
-              className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${tab === id ? "text-emerald-400" : "text-slate-500"}`}>
-              <Icon className={`h-5 w-5 transition-transform duration-300 ease-[var(--ease-glide)] ${tab === id ? "scale-110" : ""}`} />
-              {short}
+        <Glide pill="rounded-2xl bg-emerald-500/10" className="mx-auto grid max-w-lg grid-cols-3 px-2 py-1">
+          {GROUPS.map((g) => (
+            <button key={g.id} onClick={() => openGroup(g)} aria-current={group.id === g.id ? "page" : undefined} data-active={group.id === g.id}
+              className={`flex flex-col items-center gap-0.5 py-2 text-[13px] font-semibold ${group.id === g.id ? "text-emerald-400" : "text-slate-400"}`}>
+              <g.icon className={`h-6 w-6 transition-transform duration-300 ease-[var(--ease-glide)] ${group.id === g.id ? "scale-110" : ""}`} />
+              {g.label}
             </button>
           ))}
         </Glide>
@@ -432,6 +486,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} toggles={toggles} defaults={defaults}
         onChange={updateToggles} cfg={cfg} replacement={replacement}
         league={league} onImport={importLeague} myManager={myManager} onChooseManager={(id) => chooseManager(id)}
+        onShare={(share) => { if (league) editLeague({ ...league, share }); }}
         savedLeagues={Object.entries(savedLeagues).map(([key, l]) => ({ key, name: l.name, provider: l.provider }))}
         activeKey={league ? leagueKey(league) : null} onSwitchLeague={switchLeague} keeper={keeper} onKeeper={setKeeper}
         onOpenEditor={() => { setSettingsOpen(false); setEditorOpen(true); }} />

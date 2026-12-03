@@ -100,6 +100,15 @@ Each bot scores the top 24 available players (by active-settings ADP) on:
 
 After the draft, every team is graded on projected starter points.
 
+Bot randomness (`BOT_TUNE`) is calibrated against how widely real drafts spread around ADP:
+`cd web && npx tsx scripts/calibrate-bots.ts 200` prints the error score (`SEED` and `BOARD` env vars optional).
+
+## Next-August draft model (`scripts/adp_model.py`)
+
+Learns from 14 Augusts of real draft positions (Fantasy Football Calculator, credited in the footer) and that season's stats to
+predict next August's ADP and points. `project_2027.py` blends it with the stat engine, and falls back to the engine alone if it fails.
+`--backtest` reruns the walk-forward test behind the numbers on /accuracy; `--build` refreshes the training data.
+
 ## App features
 
 | Where | What |
@@ -164,10 +173,10 @@ Then `python scripts/read_feedback.py` prints feedback since the last run (`--al
 
 ## Roster refresh and ESPN cookies
 
-- Opening **My League** refreshes rosters automatically when they're more than 12 hours old (from the user's browser; for ESPN
-  private leagues only when cookies are remembered on that device). A small note says when it happened.
-- If ESPN rejects the cookies (they expire on logout or password change) or none are saved, My League shows an in-place
-  "Update login & refresh" box instead of sending the user back to Settings.
+- Opening **My League** refreshes rosters automatically when they're more than 10 minutes old (from the user's browser; private ESPN
+  leagues need remembered cookies, or a league link, see below). A small note says when it happened.
+- If ESPN rejects the cookies (they expire on logout or password change) or none are saved, My League shows the
+  easiest ways back in instead of sending the user back to Settings.
 - Re-importing a league you already have keeps your hand roster edits, the same as a refresh.
 
 ## Reliability and data
@@ -186,6 +195,11 @@ Then `python scripts/read_feedback.py` prints feedback since the last run (`--al
 ESPN has no third-party sign-in, so private leagues use the viewer's own `espn_s2` and `SWID` cookies. They're sent in a POST body
 (never a URL), forwarded to ESPN for that one request, and never stored or logged server-side; the browser keeps them only if the
 user ticks "Remember on this device".
+
+**League links** (`supabase/shared_leagues.sql`, `app/api/shared`, `app/l/[code]`): one connected person taps "Make a league link";
+leaguemates open `/l/<code>`, tap their team and never need a login. The table has no direct access, only functions that need the
+link's code (read) or its secret key (update, delete). The sharer's device passes new rosters on after each refresh. ESPN cookies,
+leaguemate notes and hand roster edits are never included. Run the SQL file once in Supabase → SQL Editor to switch this on.
 
 ## Model changelog (backtest-driven)
 

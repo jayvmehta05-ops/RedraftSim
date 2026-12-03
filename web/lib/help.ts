@@ -4,16 +4,17 @@
  */
 import { TARGET } from "./season";
 
-export type MainTab = "board" | "mock" | "live" | "trades" | "keepers" | "trends";
+export type MainTab = "board" | "mock" | "lab" | "live" | "trades" | "keepers" | "trends";
 export type LeagueSection = "team" | "startsit" | "trades" | "waivers" | "power" | "odds" | "luck";
 
 export const MAIN_HELP: Record<MainTab, { name: string; what: string; when: string }> = {
-  board: { name: `${TARGET} Big Board`, what: `Every player ranked for next season, rebuilt every Tuesday.`, when: "Planning ahead, or before your draft." },
+  board: { name: `${TARGET} Rankings`, what: `Every player ranked for next season, rebuilt every Tuesday.`, when: "Planning ahead, or before your draft." },
   mock: { name: "Mock Draft", what: "Practice drafts against bots that pick like real people (or like your actual leaguemates).", when: "Before your draft." },
+  lab: { name: "Strategy lab", what: "Which draft plan wins most from your spot? Plays out full seasons for each one.", when: "Planning your draft." },
   live: { name: "Live Draft", what: "Keep it open during your real draft: it crosses off picks and suggests yours.", when: "On draft day." },
   trades: { name: "My League", what: "Your league's tools: lineup help, trades, waivers, standings odds and more.", when: "Every week of the season." },
   keepers: { name: "Keepers", what: "Is a player worth the draft pick he'd cost to keep?", when: "Keeper leagues, before the draft." },
-  trends: { name: "Trends", what: "Who's rising or falling in next season's rankings, week to week.", when: "Any time." },
+  trends: { name: "Risers & fallers", what: "Who's rising or falling in next season's rankings, week to week.", when: "Any time." },
 };
 
 export const LEAGUE_GROUPS: { label: string; ids: LeagueSection[] }[] = [
@@ -33,7 +34,7 @@ export const LEAGUE_HELP: Record<LeagueSection, { name: string; what: string }> 
 };
 
 export const START_STEPS = [
-  { title: "Import your league", body: "Settings (top right) → paste your Sleeper or ESPN league link. Private ESPN leagues need your ESPN login cookies, which stay on your device." },
+  { title: "Import your league", body: "Type your Sleeper username or paste your ESPN league link. If a leaguemate already uses the site, just open the league link they send you." },
   { title: "Pick your team", body: "Choose which team is yours so the tools know whose lineup to help." },
   { title: "Open My League", body: "Start/Sit for this week's lineup, Waivers for pickups, Rosters and Trades for deals." },
 ];

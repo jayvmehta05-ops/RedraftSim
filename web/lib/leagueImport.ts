@@ -309,8 +309,7 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
     if (e instanceof ImportError && e.message === "PRIVATE") {
       throw new ImportError(auth?.espnS2
         ? "ESPN rejected those cookies. They expire when you log out of ESPN; log in again and copy fresh values."
-        : "This ESPN league is private. Open \"Private league?\" below and paste your ESPN login cookies, or ask your " +
-          "commissioner to turn on \"Make league viewable to public\".", 403);
+        : "This ESPN league is private.", 403);
     }
     throw e;
   }
@@ -400,6 +399,7 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
     fetchedAt: new Date().toISOString(),
     provider: "espn", leagueId: id, season: String(season), name: s.name, teams: s.size,
     roster, scoring, draftRounds: starters + roster.BENCH, notes: Array.from(new Set(notes)), managers, drafts,
+    mine: auth?.swid ? (lg.teams ?? []).filter((t) => t.owners?.some((o) => o.toUpperCase() === auth.swid.trim().toUpperCase())).map((t) => String(t.id))[0] : undefined,
     kind: (s.draftSettings?.keeperCount ?? 0) > 0 ? "keeper" : "redraft",
     schedule: espnSchedule(s),
   };

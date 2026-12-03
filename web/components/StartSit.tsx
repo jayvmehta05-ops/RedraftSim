@@ -55,7 +55,7 @@ function Row({ slot, w, started, locked, tossUp, dim }: {
       </div>
       <span className="hidden sm:inline"><PosBadge pos={w.p.pos} /></span>
       <div className="w-14 text-right sm:w-16">
-        <div className={`text-base font-bold tabular-nums ${w.source === "out" ? "text-slate-600" : "text-white"}`}>{fmt(w.pts)}</div>
+        <div className={`text-base font-bold tabular-nums ${w.source === "out" ? "text-slate-500" : "text-white"}`}>{fmt(w.pts)}</div>
         <div className="text-[10px] text-slate-500">{w.source === "estimate" ? "est. pts" : "proj. pts"}</div>
       </div>
     </div>

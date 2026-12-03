@@ -455,7 +455,7 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
                   <span key={x.player.id}>{i ? " · " : ""}{x.player.name} <b className={oddsCls(pr)}>{Math.round(pr * 100)}%</b></span>
                 );
               })}
-              <span className="text-slate-600"> chance still available (150 simulations)</span>
+              <span className="text-slate-500"> chance still available (150 simulations)</span>
             </div>
           )}
           <div className="max-h-[560px] overflow-y-auto">
@@ -481,13 +481,13 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
                     <td className="px-2 py-1.5 tabular-nums text-slate-200">{fmt(p.cur.ppg)}</td>
                     <td className="hidden px-2 py-1.5 tabular-nums text-slate-300 sm:table-cell">{fmt(p.cur.vorp, 0)}</td>
                     {odds && (
-                      <td className={`px-2 py-1.5 text-xs font-semibold tabular-nums ${odds.map.has(p.id) ? oddsCls(odds.map.get(p.id)!) : "text-slate-600"}`}>
+                      <td className={`px-2 py-1.5 text-xs font-semibold tabular-nums ${odds.map.has(p.id) ? oddsCls(odds.map.get(p.id)!) : "text-slate-500"}`}>
                         {odds.map.has(p.id) ? `${Math.round(odds.map.get(p.id)! * 100)}%` : "—"}
                       </td>
                     )}
                     <td className="px-2 py-1.5 text-right">
                       <button disabled={!userOnClock} onClick={() => draft(p.id)}
-                        className="rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-600">
+                        className="rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500">
                         Draft
                       </button>
                     </td>
@@ -510,18 +510,18 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
                     <span className="flex-1 truncate text-white">{s.player.name}</span>
                     <span className="text-xs tabular-nums text-slate-400">{fmt(s.player.cur.ppg)}</span>
                   </>
-                ) : <span className="flex-1 text-slate-600">—</span>}
+                ) : <span className="flex-1 text-slate-500">—</span>}
               </div>
             ))}
             {reserved.flatMap((x) => Array.from({ length: x.n }, () => x.slot)).map((slot, i) => (
               <div key={`r${i}`} className="flex items-center gap-2 rounded-md bg-slate-800/30 px-2 py-1.5 text-sm" title="Drafted in the reserved final rounds; not projected">
                 <span className="w-10 text-[11px] font-semibold text-slate-500">{slot}</span>
-                <span className="flex-1 text-xs text-slate-600">Late-round pick (not projected)</span>
+                <span className="flex-1 text-xs text-slate-500">Late-round pick (not projected)</span>
               </div>
             ))}
             {Array.from({ length: Math.max(rounds - myLineup.slots.length, myLineup.bench.length) }, (_, i) => myLineup.bench[i]).map((p, i) => (
               <div key={`b${i}`} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm">
-                <span className="w-10 text-[11px] font-semibold text-slate-600">BN</span>
+                <span className="w-10 text-[11px] font-semibold text-slate-500">BN</span>
                 {p ? (
                   <>
                     <span className="flex-1 truncate text-slate-300">{p.name}</span>

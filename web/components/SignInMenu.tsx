@@ -84,7 +84,7 @@ export default function SignInMenu({ sb, googleFallback }: { sb: SupabaseClient;
               <p className="text-xs text-slate-300">Check <b className="text-white">{email.trim()}</b> for a sign-in link and tap it <b>on this device</b>. If the email has a 6-digit code, you can enter it here instead:</p>
               <div className="flex gap-2">
                 <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={10}
-                  className="min-w-0 flex-1 rounded-md bg-slate-800 px-3 py-2 text-center tracking-widest text-white ring-1 ring-slate-700 placeholder:text-slate-600 focus:outline-none focus:ring-emerald-500" />
+                  className="min-w-0 flex-1 rounded-md bg-slate-800 px-3 py-2 text-center tracking-widest text-white ring-1 ring-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-emerald-500" />
                 <button type="submit" disabled={state === "verifying" || code.replace(/\D/g, "").length < 6}
                   className="rounded-md bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{state === "verifying" ? "…" : "Sign in"}</button>
               </div>

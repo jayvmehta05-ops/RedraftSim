@@ -141,7 +141,7 @@ export function LineupDiff({ t, cfg }: { t: TradeEval; cfg: LeagueConfig }) {
             <span className="col-span-3 mt-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Bench</span>
             {Array.from({ length: rows }, (_, i) => (
               <div key={`b${i}`} className="col-span-3 grid grid-cols-subgrid items-baseline px-1 py-0.5">
-                <span className="text-[10px] text-slate-600">{benchB[i]?.p.pos ?? benchA[i]?.p.pos}</span>
+                <span className="text-[10px] text-slate-500">{benchB[i]?.p.pos ?? benchA[i]?.p.pos}</span>
                 {benchB[i] ? name(benchB[i], "now") : <span />}
                 {benchA[i] ? name(benchA[i], "after") : <span />}
               </div>
@@ -269,7 +269,7 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
 
   // ------------------------------------------------------------------ empty states
   if (!league) {
-    return <Empty error={refreshError} title="Import your league to unlock My League" body="Start/sit, waivers, trade ideas, power rankings, playoff odds and the luck meter all run on your league's real rosters and scoring. Paste a Sleeper or ESPN league ID, or set one up by hand."
+    return <Empty error={refreshError} title="Import your league to unlock My League" body="Start/sit, waivers, trade ideas, power rankings, playoff odds and the luck meter all run on your league's real rosters and scoring. Type your Sleeper username, paste an ESPN league link, or set one up by hand."
       action={<button onClick={onOpenSettings} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950">Import your league</button>} />;
   }
   if (!league.rosters) {
@@ -404,7 +404,7 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
                         <button type="button" onClick={() => { col.fn(new Set([...col.set].filter((id) => id !== x.p.id))); onLeagueEdit(toggleLock(league, x.p.id)); }}
                           title={isLocked ? "Locked: can't be traded (e.g. on a 1-week trade). Click to unlock." : "Lock: mark as can't be traded (e.g. on a 1-week trade)"}
                           aria-label={isLocked ? `Unlock ${x.p.name}` : `Lock ${x.p.name}`}
-                          className={`rounded p-1 ${isLocked ? "text-amber-300 hover:bg-amber-500/10" : "text-slate-600 hover:bg-slate-800 hover:text-slate-300"}`}>
+                          className={`rounded p-1 ${isLocked ? "text-amber-300 hover:bg-amber-500/10" : "text-slate-500 hover:bg-slate-800 hover:text-slate-300"}`}>
                           {isLocked ? <IconLock className="h-3.5 w-3.5" /> : <IconUnlock className="h-3.5 w-3.5" />}
                         </button>
                       )}

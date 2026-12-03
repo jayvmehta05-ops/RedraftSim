@@ -110,7 +110,7 @@ export default function FeedbackButton({ context, inline = false, link = false, 
                   className="hidden" name="website" />
                 {state === "error" && <p className="text-xs text-rose-300">{error}</p>}
                 <button disabled={state === "sending" || (score == null && !message.trim())} onClick={submit}
-                  className="w-full rounded-lg bg-emerald-500 py-2 text-sm font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-600">
+                  className="w-full rounded-lg bg-emerald-500 py-2 text-sm font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-500">
                   {state === "sending" ? "Sending…" : "Send feedback"}
                 </button>
                 <p className="text-[10px] text-slate-500">Your email is only used to reply to you and is never shown publicly.</p>

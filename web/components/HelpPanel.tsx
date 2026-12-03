@@ -80,7 +80,7 @@ export default function HelpPanel({ open, onClose, onGo, hasLeague, hasTeam, kee
           </section>
 
           <section>
-            <h3 className="text-xs font-bold tracking-wider text-emerald-400 uppercase">The tabs at the top</h3>
+            <h3 className="text-xs font-bold tracking-wider text-emerald-400 uppercase">Every page</h3>
             <ul className="mt-2 divide-y divide-slate-800 overflow-hidden rounded-xl ring-1 ring-slate-800">
               {tabs.map((t) => (
                 <li key={t} className="flex items-start gap-3 bg-slate-900 px-3 py-2.5">

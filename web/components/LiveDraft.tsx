@@ -101,7 +101,7 @@ export default function LiveDraft({ board, cfg }: { board: RankedPlayer[]; cfg: 
             className="mt-1 w-full rounded-md bg-slate-800 px-3 py-2 text-sm text-white ring-1 ring-slate-700 placeholder:text-slate-500 focus:outline-none focus:ring-emerald-500" />
         </label>
         <button disabled={input.length < 6} onClick={() => setDraftId(input)}
-          className="mt-3 w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-600">
+          className="mt-3 w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-500">
           Connect to draft
         </button>
       </section>

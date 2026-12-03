@@ -282,7 +282,7 @@ export default function BigBoard({ board, cfg, nonDefault, showEspn = true }: {
                     </td>
                     {showEspn && (
                       <td className="px-2 py-2 tabular-nums text-slate-300" title="ESPN average draft position · % of ESPN leagues rostered">
-                        {p.espnAdp != null ? fmt(p.espnAdp) : <span className="text-slate-600">—</span>}
+                        {p.espnAdp != null ? fmt(p.espnAdp) : <span className="text-slate-500">—</span>}
                         {p.espnOwned != null && <div className="text-[10px] text-slate-500">{p.espnOwned.toFixed(0)}% rost</div>}
                       </td>
                     )}

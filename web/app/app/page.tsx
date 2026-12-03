@@ -8,7 +8,7 @@ import type { BoardData, LeagueConfig, TrendData } from "@/lib/types";
 
 // Data files are written by scripts/project_2027.py and committed by the weekly GitHub Action,
 // so every Vercel deploy is a fully static page with the latest projections baked in.
-export const metadata: Metadata = { title: `Big Board, Mock Draft & My League · ${SITE_NAME}` };
+export const metadata: Metadata = { title: `My League, Rankings & Mock Drafts · ${SITE_NAME}` };
 
 export default function Page() {
   return (

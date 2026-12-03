@@ -10,7 +10,7 @@ export default function FeatureTour({ names, target, source }: { names: string[]
   const n = (i: number) => names[i % names.length] ?? "Player";
   const features = [
     {
-      icon: IconBoard, title: `${target} Big Board`, body: "Every player projected for next season, ranked by value over replacement and rebuilt every Tuesday.",
+      icon: IconBoard, title: `${target} Rankings`, body: "Every player projected for next season, ranked by value over replacement and rebuilt every Tuesday.",
       preview: (
         <div className="space-y-1.5">
           {[0, 1, 2, 3, 4].map((i) => (
@@ -18,7 +18,7 @@ export default function FeatureTour({ names, target, source }: { names: string[]
               <span className="w-4 text-xs font-black text-slate-500">{i + 1}</span>
               <span className="flex-1 truncate text-sm text-white">{n(i)}</span>
               <span className="rounded bg-fuchsia-500/20 px-1.5 text-[10px] font-bold text-fuchsia-200">T{i < 3 ? 1 : 2}</span>
-              {i === 3 ? <span className="ff-blink text-xs font-bold text-emerald-400">▲ 6</span> : <span className="text-xs text-slate-600">–</span>}
+              {i === 3 ? <span className="ff-blink text-xs font-bold text-emerald-400">▲ 6</span> : <span className="text-xs text-slate-500">–</span>}
             </div>
           ))}
         </div>

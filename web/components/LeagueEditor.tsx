@@ -32,7 +32,7 @@ function Slider({ label, value, min, max, step, onChange, left, right }: {
     <label className="block">
       <div className="flex justify-between text-[11px]"><span className="text-slate-300">{label}</span><span className="tabular-nums text-slate-500">{value > 0 && min < 0 ? "+" : ""}{value}</span></div>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-emerald-500" />
-      <div className="flex justify-between text-[10px] text-slate-600"><span>{left}</span><span>{right}</span></div>
+      <div className="flex justify-between text-[10px] text-slate-500"><span>{left}</span><span>{right}</span></div>
     </label>
   );
 }
@@ -118,7 +118,7 @@ function ManagerCard({ name, learned, override, onOverride, onReset, roster, onR
                   className="w-full rounded-md bg-slate-800 px-3 py-2 text-sm text-white ring-1 ring-slate-700 placeholder:text-slate-500" />
                 <div className="mt-1 flex items-center gap-2">
                   <button onClick={() => { const r = applyDescription(o, desc); onOverride(r.override); setUnderstood(r.understood); }}
-                    disabled={!desc.trim()} className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-600">Apply description</button>
+                    disabled={!desc.trim()} className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-500">Apply description</button>
                   {understood && <span className="text-[11px] text-slate-400">{understood.length ? `Understood: ${understood.join(", ")}` : "Didn't recognize anything. Try words like “early QB”, “loves RBs”, “rookies”, “never trades”."}</span>}
                 </div>
               </div>
@@ -145,7 +145,7 @@ function ManagerCard({ name, learned, override, onOverride, onReset, roster, onR
                   className="w-full rounded-md bg-slate-800 px-3 py-2 text-sm text-white ring-1 ring-slate-700 placeholder:text-slate-500" />
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <button onClick={() => { const r = applyTradeDescription(o, tradeDesc); onOverride({ ...r.override, preset: o.preset === "learned" ? "learned" : r.override.preset }); setTradeUnderstood(r.understood); }}
-                    disabled={!tradeDesc.trim()} className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-600">Apply</button>
+                    disabled={!tradeDesc.trim()} className="rounded-md bg-emerald-500 px-3 py-1 text-xs font-bold text-slate-950 disabled:bg-slate-800 disabled:text-slate-500">Apply</button>
                   {tradeUnderstood && <span className="text-[11px] text-slate-400">{tradeUnderstood.length ? `Understood: ${tradeUnderstood.join(", ")}` : "Didn't recognize anything. Try “needs to win”, “wants a RB”, “big names”, “trades a lot”, “likes 2-for-1s”."}</span>}
                 </div>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">

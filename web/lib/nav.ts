@@ -5,7 +5,7 @@
  */
 import type { LeagueSection, MainTab } from "./help";
 
-const TAB_SLUG: Record<MainTab, string> = { board: "board", mock: "mock", live: "live", trades: "league", keepers: "keepers", trends: "trends" };
+const TAB_SLUG: Record<MainTab, string> = { board: "board", mock: "mock", lab: "lab", live: "live", trades: "league", keepers: "keepers", trends: "trends" };
 const SLUG_TAB = Object.fromEntries(Object.entries(TAB_SLUG).map(([t, s]) => [s, t])) as Record<string, MainTab>;
 const SECTIONS: LeagueSection[] = ["team", "startsit", "trades", "waivers", "power", "odds", "luck"];
 const SECTION_SLUG: Record<LeagueSection, string> = { team: "rosters", startsit: "startsit", trades: "trades", waivers: "waivers", power: "power", odds: "odds", luck: "luck" };

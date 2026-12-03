@@ -212,6 +212,8 @@ export interface ImportedLeague {
   fetchedAt?: string;
   /** league link: `code` opens the shared copy; `key` (only on the sharer's device) lets this device update it */
   share?: { code: string; key?: string };
+  /** your own team, when the import could tell (Sleeper username, ESPN login) */
+  mine?: string;
   /** League rules the user sets by hand (kept across refreshes) */
   rules?: {
     /** the league allows 1-week (loan) trades: players swap for one week, then go back */

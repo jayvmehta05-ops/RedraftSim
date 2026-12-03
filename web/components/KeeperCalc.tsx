@@ -112,7 +112,7 @@ export default function KeeperCalc({ board, cfg }: { board: RankedPlayer[]; cfg:
       <div className="overflow-x-auto rounded-xl ring-1 ring-slate-800">
         {rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
-            <IconKeeper className="h-8 w-8 text-slate-600" />
+            <IconKeeper className="h-8 w-8 text-slate-500" />
             <p className="text-sm font-medium text-slate-300">No keeper candidates yet</p>
             <p className="max-w-xs text-xs text-slate-500">Add the players you could keep and the round each would cost. The best values get marked KEEP.</p>
           </div>

@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  /* a step brighter than Tailwind's, so secondary text is readable on the dark background (about 6.5:1) */
+  --color-slate-500: #8696ad;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -58,6 +63,12 @@ button:not(:disabled):active, a[class*="rounded"]:active, summary:active {
   transition-duration: 90ms;
 }
 button { touch-action: manipulation; }
+
+/* Phones: small print is never below 12px, and normal small text is 13px */
+@media (max-width: 639px) {
+  .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+  .text-xs { font-size: 13px; line-height: 1.45; }
+}
 
 @keyframes ff-view { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: none; } }
 @keyframes ff-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -1,6 +1,6 @@
 import PageHeader from "./PageHeader";
 
-export const EFFECTIVE_DATE = "November 25, 2026";
+export const EFFECTIVE_DATE = "December 2, 2026";
 
 /** Shared layout for Privacy / Terms / About. */
 export default function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {

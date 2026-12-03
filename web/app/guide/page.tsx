@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] = [
   {
-    title: `${TARGET} Big Board`,
+    title: `${TARGET} Rankings`,
     what: "A ranked top 250 for next season's redraft leagues, rebuilt every Tuesday from this season's games. Each player shows projected 2027 points per game, value over replacement (VORP), a tier, a projected draft position (ADP) and how far they moved this week.",
     how: [
       "Filter by position or rookies, search by name, team or college, and sort by any column.",
@@ -24,8 +24,10 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     what: "Rankings change with your league's rules. A 6-point passing TD, superflex or TE premium league values players very differently.",
     how: [
       "Open ⚙ Settings to flip FLEX count, superflex, PPR, passing TD points and TE premium; the whole site re-ranks instantly.",
-      "Or import your league: paste a Sleeper league ID (any league), or an ESPN league ID. Public ESPN leagues need nothing else; private ones need two login cookies from your browser (instructions are in the import panel).",
-      "Pick which team is yours so the mock draft knows who your opponents are.",
+      "Or add your league. Sleeper: type your username and tap the league. ESPN: paste your league link. No codes for Sleeper or public ESPN leagues.",
+      "Private ESPN league? Easiest is a league link from a leaguemate who already connected it. Next easiest: the commissioner turns on Make League Viewable to Public. Or connect once on a computer.",
+      "Share with your league (in Settings) makes a link your leaguemates open with no login: they tap their team and they're in. For private ESPN leagues, rosters on the link update when the person who shared it opens My League.",
+      "Check which team is yours, so the tools know whose lineup to help.",
       "No Sleeper or ESPN league, or your ESPN league is private? Set your league up by hand: league name and team names.",
     ],
   },
@@ -55,7 +57,7 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     title: "Draft strategy lab",
     what: "Which plan works best from your draft slot? The lab runs full simulated drafts with your team following each strategy, against the same bots (or your leaguemates), then plays each season out week by week using busts, breakouts and injuries from real past seasons.",
     how: [
-      "Open Mock Draft → Strategy lab, pick your slot and how many drafts to run per plan. League-sized is your teams × rounds.",
+      "Open Draft → Strategy lab, pick your slot and how many drafts to run per plan. League-sized is your teams × rounds.",
       "Plans: best available, Hero RB, Zero RB, Robust RB, skip the RB dead zone, WR-heavy, early or late QB, and early or late TE.",
       "Every plan faces the same opponents and the same luck. You get points per week, playoff and title chances, and what the first four picks usually look like.",
     ],
@@ -85,7 +87,7 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     title: "Start/Sit",
     what: "Who to put in your lineup this week.",
     how: [
-      "Uses ESPN's projections for this week, scored with your league's rules, plus each player's matchup, kickoff time, bye and injury status.",
+      "ESPN leagues use ESPN's own projection for every player in your exact league, kickers and defenses included, so totals match the ESPN app. Other leagues use ESPN's weekly stats scored with your rules. Both add each player's matchup, kickoff time, bye and injury status.",
       "Compares the best lineup with the one you've actually set on Sleeper or ESPN and lists exactly who to start and bench.",
       "Toss-ups (within 1.5 points) are flagged. Players whose game has started stay locked where they are.",
     ],
@@ -149,7 +151,7 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     title: "Weekly Trends and risers",
     what: `Who's moving up or down for ${TARGET}, week by week.`,
     how: [
-      "Use the Weekly Trends tab for 1-week, 3-week or season windows by position.",
+      "Open Players → Risers & fallers for 1-week, 3-week or season windows by position.",
       "The /risers page lists this week's biggest movers and is easy to share.",
     ],
   },

@@ -43,7 +43,7 @@ function best(r: Result, f: (m: MethodMetrics) => number | null, lowWins = false
 }
 
 function Cell({ v, b, d = 2 }: { v: number | null; b: number; d?: number }) {
-  if (v == null) return <td className="px-3 py-2 text-slate-600">—</td>;
+  if (v == null) return <td className="px-3 py-2 text-slate-500">—</td>;
   return <td className={`px-3 py-2 tabular-nums ${v === b ? "font-bold text-emerald-300" : "text-slate-300"}`}>{v.toFixed(d)}</td>;
 }
 

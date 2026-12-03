@@ -37,7 +37,7 @@ export function TierBadge({ tier }: { tier: number }) {
 }
 
 export function Delta({ value, suffix }: { value: number | null | undefined; suffix?: string }) {
-  if (value == null) return <span className="text-slate-600">—</span>;
+  if (value == null) return <span className="text-slate-500">—</span>;
   if (value === 0) return <span className="text-slate-500">0</span>;
   const up = value > 0;
   return (
@@ -75,7 +75,7 @@ export function Flags({ flags, notes }: { flags: string[]; notes?: string[] }) {
 
 export function Sparkline({ values, width = 90, height = 24, invert = true }: { values: (number | null)[]; width?: number; height?: number; invert?: boolean }) {
   const pts = values.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v != null);
-  if (pts.length < 2) return <span className="text-xs text-slate-600">—</span>;
+  if (pts.length < 2) return <span className="text-xs text-slate-500">—</span>;
   const min = Math.min(...pts.map((p) => p.v));
   const max = Math.max(...pts.map((p) => p.v));
   const span = max - min || 1;
