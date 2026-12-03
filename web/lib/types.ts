@@ -35,6 +35,8 @@ export interface RawPlayer {
   proj: StatLine;
   marketRank: number | null;
   adpOverride: number | null;
+  /** predicted average draft position next August, default settings (scripts/adp_model.py) */
+  baseAdp?: number | null;
   /** ESPN player id (maps ESPN league rosters onto the board) */
   espnId?: string | null;
   /** ESPN average draft position (PPR), roster %, and per-game rest-of-season projection */
@@ -71,7 +73,7 @@ export interface BoardMeta {
   poolSize: number;
   configHash: string;
   /** which market feeds the ADP blend: ESPN ADP, or Sleeper search rank as fallback */
-  marketSource: "espn" | "sleeper";
+  marketSource: "espn" | "sleeper" | "draft_model";
   /** publication switches from league_settings.json */
   publication?: { show_headshots: boolean; show_espn_fields: boolean };
 }

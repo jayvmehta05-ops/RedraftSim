@@ -122,7 +122,10 @@ export function computeBoard(players: RawPlayer[], cfg: LeagueConfig): { board: 
     posCount[r.pos] = (posCount[r.pos] ?? 0) + 1;
     const rank = i + 1;
     const blend = r.p.marketRank != null && (oneQb || r.pos !== "QB") ? (1 - w) * rank + w * r.p.marketRank : rank;
-    return { ...r, rank, posRank: posCount[r.pos], adpScore: r.p.adpOverride ?? blend };
+    // Predicted next-August ADP, moved by how much your league's rules change the player's value
+    // (superflex pulls QBs up, TE premium pulls TEs up, and so on)
+    const predicted = r.p.baseAdp != null ? r.p.baseAdp * ((rank + 6) / (r.p.rank + 6)) : null;
+    return { ...r, rank, posRank: posCount[r.pos], adpScore: r.p.adpOverride ?? predicted ?? blend };
   });
   const adpOrder = [...withRank].sort((a, b) => a.adpScore - b.adpScore || a.rank - b.rank);
   const adpOf = new Map(adpOrder.map((r, i) => [r.p.id, i + 1]));

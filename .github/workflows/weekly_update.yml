@@ -20,7 +20,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -36,6 +36,10 @@ jobs:
         env:
           ROOKIE_SOURCE_URL: ${{ vars.ROOKIE_SOURCE_URL }}
         run: python scripts/update_data.py
+
+      - name: Retrain the draft model when a new August's drafts are in
+        continue-on-error: true
+        run: python scripts/adp_model.py --if-new
 
       - name: Project 2027, store snapshot, export web data
         run: |
@@ -61,7 +65,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/fantasy_2027.db data/rookies_*.csv web/data
+          git add data/fantasy_2027.db data/rookies_*.csv data/ffc_adp.csv data/adp_training.csv.gz web/data
           if git diff --cached --quiet; then
             echo "No data changes this week."
           else

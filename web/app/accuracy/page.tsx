@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import backtestJson from "@/data/backtest.json";
+import dm from "@/data/draft_model.json";
 import { SITE_NAME, TARGET } from "@/lib/season";
 import PageHeader from "@/components/PageHeader";
 
@@ -62,6 +63,33 @@ export default function AccuracyPage() {
         backtest deliberately leaves out of our model, because the historical versions of those feeds aren&apos;t available.
       </p>
 
+      <section className="mt-8 rounded-xl bg-slate-900/60 p-5 ring-1 ring-slate-800">
+        <h2 className="text-lg font-semibold text-white">The next-August draft model</h2>
+        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-400">
+          The board&apos;s draft order is learned from 14 years of real late-August drafts: what did players&apos; stats look like in
+          December, and where did people actually draft them the next summer? Every test below trains on earlier years only.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg bg-slate-950 p-4 ring-1 ring-slate-800">
+            <div className="text-sm font-semibold text-white">Matching the real draft order ({dm.drafts})</div>
+            <p className="mt-1 text-sm text-slate-400">Rank correlation <b className="text-emerald-300">{dm.draftOrder.model.corr.toFixed(2)}</b> from week 13 (our old method: {dm.draftOrder.old.corr.toFixed(2)}). It names <b className="text-emerald-300">{Math.round(dm.draftOrder.model.top36 * 100)}%</b> of the first three rounds eight months early.</p>
+          </div>
+          <div className="rounded-lg bg-slate-950 p-4 ring-1 ring-slate-800">
+            <div className="text-sm font-semibold text-white">Predicting next season&apos;s points</div>
+            <p className="mt-1 text-sm text-slate-400">Rank correlation {dm.points.old.toFixed(2)} before, <b className="text-emerald-300">{dm.points.model.toFixed(2)}</b> now, {dm.points.modelSeasonEnd.toFixed(2)} by season&apos;s end. ESPN&apos;s August projections score <b className="text-slate-200">{dm.points.espnAugust.toFixed(2)}</b>: they&apos;re still better, mostly because they know about the offseason. Seasons: {dm.pointSeasons}.</p>
+          </div>
+        </div>
+        <div className="mt-3 rounded-lg bg-slate-950 p-4 ring-1 ring-slate-800">
+          <div className="text-sm font-semibold text-white">Do mock-draft bots behave like people?</div>
+          <p className="mt-1 text-sm text-slate-400">How many picks a player&apos;s draft spot typically moves from one draft to the next:</p>
+          <ul className="mt-2 grid gap-1 text-sm text-slate-300 sm:grid-cols-2">
+            {dm.bots.map((b) => <li key={b.label}>{b.label}: real ±{b.real}, our bots <b className="text-emerald-300">±{b.now}</b> <span className="text-slate-500">(were ±{b.before})</span></li>)}
+          </ul>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Real draft data: <a className="underline" href="https://fantasyfootballcalculator.com" rel="noopener">Fantasy Football Calculator</a>. Stats: nflverse.</p>
+      </section>
+
+      <p className="mt-8 max-w-3xl text-xs text-slate-500">The season tables below test the stat engine on its own, which is one of three parts of today&apos;s projection.</p>
       {bt.results.map((r) => (
         <section key={r.target} className="mt-8">
           <h2 className="text-lg font-semibold text-white">{r.target} season <span className="text-sm font-normal text-slate-500">· projected from {r.data_seasons.join(" + ")} · {r.pool} players</span></h2>

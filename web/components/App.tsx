@@ -396,7 +396,7 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
           {install.offer && <button onClick={() => setInstallOpen(true)} className="text-emerald-400/80 hover:text-emerald-300">Get the app</button>}
         </div>
         Sources: Sleeper public API (players, injuries, depth charts), ESPN fantasy API (ADP, roster %, rest-of-season
-        projections{m.marketSource === "espn" ? "; ESPN ADP is the market signal" : "; ESPN unavailable, Sleeper rank used as market"}),
+        projections), real draft history from <a href="https://fantasyfootballcalculator.com" rel="noopener" className="underline hover:text-slate-400">Fantasy Football Calculator</a>,
         nflverse weekly player stats, DynastyProcess ID map,
         an editable list of the incoming {TARGET} rookie class. Projections are model estimates, not guarantees.
         <div className="mt-2">

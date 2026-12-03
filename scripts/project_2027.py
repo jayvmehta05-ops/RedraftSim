@@ -444,7 +444,66 @@ def build_veteran_projections(con, cfg, season: int, through_week: int, *, ws: p
     return out.drop(columns=["team_norm", "last_team_norm"])
 
 
+# Average preseason projected points summed over each position's top 24 (PPR, ESPN August projections 2019-25)
+AUGUST_TOP24 = {"QB": 6739, "RB": 5847, "TE": 3692, "WR": 5878}
+
+
+def apply_draft_model(con, vets: pd.DataFrame, cfg: dict, season: int, week: int) -> pd.DataFrame:
+    """Blend in the models trained on 2013+ real drafts (scripts/adp_model.py): sets `pred_log_adp` (where the
+    player should go next August) and scales each projection toward the blended season total. Walk-forward test
+    on 2019-25: rank corr with actual points 0.516 -> 0.553 at week 13, with next August's ADP 0.731 -> 0.787."""
+    vets = vets.copy()
+    vets["pred_log_adp"] = np.nan
+    if not cfg["projection"].get("draft_model", True):
+        return vets
+    try:
+        import adp_model
+        pred = adp_model.predict(season, week)
+    except Exception as e:  # never fail the weekly run over an optional model
+        log(f"WARN draft model unavailable ({type(e).__name__}: {e}); using the stat engine alone")
+        return vets
+    gsis = dict(con.execute("SELECT player_id, gsis_id FROM players WHERE gsis_id IS NOT NULL").fetchall())
+    sc = cfg["scoring"]
+    blended, own = {}, {}
+    for i, r in vets.iterrows():
+        g = gsis.get(r["player_id"])
+        if g not in pred.index:
+            continue
+        m = pred.loc[g]
+        vets.at[i, "pred_log_adp"] = float(m["log_adp"])
+        own[i] = points_per_game(r["proj"], r["position"], sc) * r["proj_games"]
+        blended[i] = .4 * float(m["ml_pts"]) + .3 * float(m["adp_pts"]) + .3 * own[i]
+    # The history models predict an average season, injuries included; draft projections (ESPN's too) assume a mostly
+    # healthy one. Scale each position to the usual August level. Same ranking accuracy, numbers people recognize.
+    b = pd.Series(blended)
+    level = {}
+    for pos in FANTASY_POSITIONS:
+        top = b[vets.loc[b.index, "position"] == pos].nlargest(24)
+        level[pos] = float(np.clip(AUGUST_TOP24[pos] * len(top) / 24 / top.sum(), 0.9, 1.45)) if len(top) else 1.0
+    n = 0
+    for i, pts in own.items():
+        if pts < 15:
+            continue
+        r = vets.loc[i]
+        ratio = float(np.clip(blended[i] * level[r["position"]] / pts, 0.6, 1.8))
+        vets.at[i, "proj"] = {k: round(v * ratio, 4) for k, v in r["proj"].items()}
+        if abs(ratio - 1) >= .04:
+            vets.at[i, "notes"] = [*r["notes"], f"History model (2013+ seasons): {ratio - 1:+.0%}"]
+        n += 1
+    log(f"draft model applied to {n} veterans (through {season} week {week})")
+    return vets
+
+
 TIER_PICK = {1: 5, 2: 21, 3: 48, 4: 85, 5: 170}  # typical pick for each draft-capital tier
+
+
+def rookie_adp(pos: str, pick: float, grade: float) -> float | None:
+    """Where real rookies with this NFL draft slot get taken (log ADP); None if the data can't be loaded."""
+    try:
+        import adp_model
+        return adp_model.rookie_log_adp(pos, pick, grade)
+    except Exception:
+        return None
 
 
 def build_rookie_projections(con, target: int = 2027) -> pd.DataFrame:
@@ -483,6 +542,7 @@ def build_rookie_projections(con, target: int = 2027) -> pd.DataFrame:
             "espn_adp": None, "espn_owned": None, "espn_ros": None,
             "adp_override": None if pd.isna(r["adp_override"]) else float(r["adp_override"]),
             "draft_capital_tier": tier, "flags": ["rookie"], "notes": notes,
+            "pred_log_adp": rookie_adp(pos, float(pick), grade),
         })
     return pd.DataFrame(rows)
 
@@ -546,6 +606,15 @@ def score_board(df: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, dict]:
         rl["market_source"] = "sleeper"
     df["market_rank"] = mkt.rank(method="first")
     blend = np.where(df["market_rank"].notna(), (1 - w) * df["overall_rank"] + w * df["market_rank"], df["overall_rank"])
+    # Next-August draft model: predicted ADP plus a light touch of our own board (best blend in the backtest).
+    # Players it doesn't cover are deep names: keep them behind the drafted pool, in board order.
+    df["base_adp"] = np.nan
+    if "pred_log_adp" in df and df["pred_log_adp"].notna().sum() >= 100:
+        rank_log = np.log(df["overall_rank"])
+        base = np.exp(.85 * df["pred_log_adp"] + .15 * rank_log)
+        df["base_adp"] = np.where(df["pred_log_adp"].notna(), base, 200 + df["overall_rank"] * .1)
+        blend = df["base_adp"].to_numpy()
+        rl["market_source"] = "draft_model"
     df["adp"] = np.where(df["adp_override"].notna(), df["adp_override"], blend)
     df["adp"] = df["adp"].rank(method="first")  # express as expected pick number
 
@@ -583,6 +652,7 @@ def run_week(con, cfg, season, week, backfill=False) -> tuple[pd.DataFrame, dict
     s = cfg["_seasons"]
     vets = build_veteran_projections(con, cfg, season, week, target_start=season_start(s["target"]),
                                      exp_offset=1 + s["target"] - s["sleeper"])
+    vets = apply_draft_model(con, vets, cfg, season, week)
     rookies = build_rookie_projections(con, s["target"])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
@@ -640,6 +710,7 @@ def export(con, board: pd.DataFrame, rl: dict, cfg: dict, season: int, week: int
             "espnOwned": None if pd.isna(r.espn_owned) or not pub["show_espn_fields"] else round(float(r.espn_owned), 1),
             "espnRos": r.espn_ros if isinstance(r.espn_ros, dict) and pub["show_espn_fields"] else None,
             "adpOverride": r.adp_override,
+            "baseAdp": None if pd.isna(r.base_adp) else round(float(r.base_adp), 2),
             # default-settings outputs (browser recomputes these for toggled settings)
             "rank": int(r.overall_rank), "posRank": int(r.pos_rank), "adp": float(r.adp), "tier": int(r.tier),
             "ppg": round(float(r.proj_ppg), 2), "ppg26": round(float(r.ppg_2026), 2),

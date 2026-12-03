@@ -11,6 +11,18 @@
 import type { LeagueConfig, Pos, RankedPlayer } from "./types";
 import { POSITIONS } from "./types";
 
+/**
+ * How closely bots follow the board, fitted to 13 years of real August drafts with scripts/calibrate-bots.ts:
+ * a player's pick varies by about ±2 in round 1, ±7 in round 6 and ±15 in round 12.
+ */
+export const BOT_TUNE = {
+  spreadBase: 0.75, spreadGrow: 0.065, spreadPow: 1, // randomness = noise × (base + grow × pick^pow)
+  valueCap: 40,          // how much a falling player can tempt a bot, in picks
+  windowGrow: 0.5,        // later picks look further down the list
+  backupQb: [9, -14, -3] as [number, number, number], // before this round: penalty; after: penalty
+  backupTe: [10, -14, -3] as [number, number, number],
+};
+
 export interface BotProfile {
   name: string;
   style: string;
@@ -137,7 +149,8 @@ function needScore(pos: Pos, c: Counts, round: number, picksLeft: number, cfg: L
     if (pos === "QB" && open.SUPERFLEX > 0) return 4 + (round >= 4 ? 3 : 0); // superflex: a 2nd QB starts
     // superflex is filled: a third QB is normal insurance from the middle rounds on
     if (pos === "QB" && (cfg.roster.SUPERFLEX ?? 0) > 0 && c.QB === slots + (cfg.roster.SUPERFLEX ?? 0)) return round < 8 ? -20 : -2;
-    if (c[pos] === slots) return round < 11 ? -40 : -6; // backup only very late
+    const [from, before, after] = pos === "QB" ? BOT_TUNE.backupQb : BOT_TUNE.backupTe;
+    if (c[pos] === slots) return round < from ? before : after; // backups wait for the later rounds
     return -100;
   }
   // RB / WR
@@ -196,7 +209,7 @@ export function scoreCandidates(ctx: PickContext, window = 24, everyPos = false)
   const vorps = cands.map((p) => p.cur.vorp).sort((a, b) => a - b);
   const med = vorps[Math.floor(vorps.length / 2)] ?? 0;
   return cands.map((p) => {
-    const value = Math.min(pickNo - p.cur.adp, 15);
+    const value = Math.min(pickNo - p.cur.adp, BOT_TUNE.valueCap);
     const vorp = (p.cur.vorp - med) / 15;
     const need = needScore(p.pos, c, round, picksLeft, cfg);
     const run = runScore(p.pos, recent, 1, c, cfg);
@@ -207,14 +220,14 @@ export function scoreCandidates(ctx: PickContext, window = 24, everyPos = false)
 export function botPick(ctx: PickContext, bot: BotProfile, rng: () => number): RankedPlayer {
   const round = Math.ceil((ctx.pickIdx + 1) / ctx.cfg.teams);
   const early = round <= 6 ? 1 : round <= 10 ? 0.5 : 0.2;
-  const scored = scoreCandidates(ctx).map((s) => {
+  const scored = scoreCandidates(ctx, Math.round(24 + BOT_TUNE.windowGrow * ctx.pickIdx)).map((s) => {
     const p = s.player;
     const run = s.parts.run * bot.runSensitivity;
     const phase = round <= 5 ? "early" : round <= 10 ? "mid" : "late";
     const bias = bot.posBiasByPhase ? (bot.posBiasByPhase[phase][p.pos] ?? 0) : (bot.posBias[p.pos] ?? 0) * early;
     const rookie = p.rookie ? bot.rookieBias : 0;
     // Real drafts drift further from ADP as they go (pick 20: about ±5, pick 100: about ±10), so randomness grows with the pick
-    const spread = bot.noise * (1 + (ctx.pickIdx + 1) / 30);
+    const spread = bot.noise * (BOT_TUNE.spreadBase + BOT_TUNE.spreadGrow * (ctx.pickIdx + 1) ** BOT_TUNE.spreadPow);
     const score = s.parts.value + s.parts.vorp * bot.vorpWeight + s.parts.need + run + bias + rookie + gaussian(rng) * spread;
     return { p, score };
   });
