@@ -32,11 +32,17 @@ export function decodeMock(code: string): SharedMock | null {
   try {
     const m = JSON.parse(new TextDecoder().decode(fromB64Url(decodeURIComponent(code))));
     if (m?.v !== 1 || !Array.isArray(m.p)) return null;
+    // Anyone can edit a link, so only believable values get through
+    const int = (v: unknown, lo: number, hi: number, or: number) => {
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) && n >= lo && n <= hi ? n : or;
+    };
+    const t = int(m.t, 2, 40, 12);
     return {
-      v: 1, t: Number(m.t) || 12, s: Number(m.s) || 1, r: Number(m.r) || 1,
-      g: String(m.g).slice(0, 3), pts: Number(m.pts) || 0,
+      v: 1, t, s: int(m.s, 1, t, 1), r: int(m.r, 1, t, 1),
+      g: /^[A-D][+-]?$/.test(String(m.g)) ? String(m.g) : "?", pts: int(m.pts, 0, 20000, 0),
       lg: m.lg ? String(m.lg).slice(0, 60) : undefined,
-      p: m.p.slice(0, 9).map((x: unknown[]) => [String(x[0]).slice(0, 40), String(x[1]).slice(0, 3), String(x[2]).slice(0, 6)]),
+      p: m.p.filter(Array.isArray).slice(0, 9).map((x: unknown[]) => [clip(x[0], 40), clip(x[1], 3), clip(x[2], 6)]),
     };
   } catch {
     return null;
@@ -62,8 +68,8 @@ export function decodePower(code: string): SharedPower | null {
     if (p?.v !== 1 || !Array.isArray(p.t)) return null;
     return {
       v: 1, lg: String(p.lg ?? "").slice(0, 60), h: String(p.h ?? "").slice(0, 30),
-      t: p.t.slice(0, 20).map((r: unknown[]) => [
-        String(r[0]).slice(0, 30), Number(r[1]) || 0, Number(r[2]) || 0, Number(r[3]) || 0, Number(r[4]) || 0, String(r[5] ?? "").slice(0, 30),
+      t: p.t.filter(Array.isArray).slice(0, 20).map((r: unknown[]) => [
+        clip(r[0], 30), Number(r[1]) || 0, Number(r[2]) || 0, Number(r[3]) || 0, Number(r[4]) || 0, String(r[5] ?? "").slice(0, 30),
       ]),
     };
   } catch {
@@ -72,8 +78,9 @@ export function decodePower(code: string): SharedPower | null {
 }
 
 // ------------------------------------------------------------------ luck meter & playoff odds cards
-const clip = (s: unknown, n: number) => String(s ?? "").slice(0, n);
-const num = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+// (links can be edited by anyone: anything that isn't plain text or a number is dropped)
+const clip = (s: unknown, n: number) => (typeof s === "string" || typeof s === "number" ? String(s).slice(0, n) : "");
+const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
 function decodeJson(code: string): Record<string, unknown> | null {
   try {
     return JSON.parse(new TextDecoder().decode(fromB64Url(decodeURIComponent(code))));
@@ -100,7 +107,7 @@ export function decodeLuck(code: string): SharedLuck | null {
   if (!p || p.v !== 1 || !Array.isArray(p.t)) return null;
   return {
     v: 1, lg: clip(p.lg, 60), wk: num(p.wk), me: p.me ? clip(p.me, 30) : undefined,
-    t: (p.t as unknown[][]).slice(0, 20).map((r) => [clip(r[0], 30), num(r[1]), num(r[2]), num(r[3]), num(r[4]), num(r[5]), num(r[6])]),
+    t: (p.t as unknown[][]).filter(Array.isArray).slice(0, 20).map((r) => [clip(r[0], 30), num(r[1]), num(r[2]), num(r[3]), num(r[4]), num(r[5]), num(r[6])]),
   };
 }
 
@@ -125,7 +132,7 @@ export function decodeOdds(code: string): SharedOdds | null {
   return {
     v: 1, lg: clip(p.lg, 60), wk: num(p.wk), p: num(p.p) || 6, me: p.me ? clip(p.me, 30) : undefined,
     st: st ? [clip(st[0], 30), num(st[1]), num(st[2])] : undefined,
-    t: (p.t as unknown[][]).slice(0, 20).map((r) => [clip(r[0], 30), num(r[1]), num(r[2]), num(r[3]), num(r[4])]),
+    t: (p.t as unknown[][]).filter(Array.isArray).slice(0, 20).map((r) => [clip(r[0], 30), num(r[1]), num(r[2]), num(r[3]), num(r[4])]),
   };
 }
 

@@ -53,13 +53,13 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
   },
   {
     title: "Draft strategy lab",
-    what: "Which plan works best from your draft slot? The lab runs full simulated drafts with your team following each strategy, against the same bots (or your leaguemates), and compares the starting lineups they produce.",
+    what: "Which plan works best from your draft slot? The lab runs full simulated drafts with your team following each strategy, against the same bots (or your leaguemates), then plays each season out week by week using busts, breakouts and injuries from real past seasons.",
     how: [
-      "Open Mock Draft → Strategy lab, pick your slot and how many drafts to run per strategy (30, 60 or 120).",
-      "Strategies: best available, Zero RB, Hero RB, Robust RB, WR-heavy, early elite QB, late QB and early elite TE.",
-      "Every strategy faces identical opponents and luck, so differences come from the strategy. You get average starter points, average finish, top-3 rate, the typical opening and the usual first pick.",
+      "Open Mock Draft → Strategy lab, pick your slot and how many drafts to run per plan. League-sized is your teams × rounds.",
+      "Plans: best available, Hero RB, Zero RB, Robust RB, skip the RB dead zone, WR-heavy, early or late QB, and early or late TE.",
+      "Every plan faces the same opponents and the same luck. You get points per week, playoff and title chances, and what the first four picks usually look like.",
     ],
-    tip: "Run it from your real draft slot against your leaguemates. Differences of a few points are noise; 20+ points is a real edge.",
+    tip: "Run it from your real draft slot against your leaguemates. Plans marked 'could be luck' are tied as far as the lab can tell, so take the one that fits who falls to you.",
   },
   {
     title: "Live Draft",

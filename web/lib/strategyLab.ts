@@ -1,93 +1,65 @@
 /**
- * Draft strategy lab: simulate full drafts from your slot with your team following a strategy, against the
- * same bots the mock draft uses, and compare the projected starting lineups each strategy produces.
+ * Draft strategy lab: simulate full drafts from your slot with your team following a plan, against the same bots
+ * the mock draft uses, then play each season out (lib/seasonSim.ts) and compare how the plans did.
  *
- * Fairness: simulation i uses the same seed (same bot lineup, same random draws) for every strategy, so
- * differences come from the strategy rather than luck ("common random numbers").
+ * Fairness: simulation i uses the same seed for every plan: same bot seats, same random draws, and the same
+ * season for every player. Differences come from the plan, not luck ("common random numbers").
  *
- * Realism: after each draft we also play out a season. Every drafted player gets a random real-world result
- * (some bust, some break out, some miss games hurt), by position: RBs get hurt and bust more than WRs, which is
- * the whole argument behind Zero RB / Hero RB. A player's result is the same in every strategy's version of
- * simulation i, so a strategy only wins by drafting better, not by luck. Teams are scored on what their best
- * lineup actually scored (managers swap injured starters for bench players), so depth counts.
+ * Known limit: the simulated seasons average out to this site's own projections, and "Best available" drafts from
+ * those same projections, so it has a home-field edge over plans that ignore them. The results say so.
  */
 import { type BotTuning, tuneBot } from "./botTuning";
 import {
-  BOT_PROFILES, type BotProfile, botPick, countPositions, mulberry32, optimalLineup, scoreCandidates, teamOnClock,
-  teamPickIndices, type Counts,
+  BOT_PROFILES, type BotProfile, botPick, countPositions, mulberry32, scoreCandidates, shuffle, teamOnClock, type Counts,
 } from "./draft";
+import { type Season, type SeasonModel, playLeague, playSeason } from "./seasonSim";
 import type { LeagueConfig, Pos, RankedPlayer } from "./types";
+
+/** A nudge in "picks" added to the normal pick score, or a hard rule: never / must take that position this round. */
+export type Rule = number | "never" | "must";
 
 export interface Strategy {
   id: string;
   label: string;
   desc: string;
-  /** adjustment (in "picks") added to the normal pick score for a player at `pos` */
-  adjust: (pos: Pos, round: number, c: Counts) => number;
+  /** plain-English version shown with the results */
+  plan: string;
+  rule: (pos: Pos, round: number, c: Counts) => Rule;
+  /** position the plan is about: hidden when the league doesn't start one */
+  needs?: Pos;
 }
 
-/**
- * The strategies fantasy analysts actually argue about (FantasyPros, Footballguys, RotoWire, Establish The Run).
- * `plan` is the plain-English version shown with results.
- */
-export const STRATEGIES: (Strategy & { plan: string })[] = [
+/** The plans fantasy analysts argue about most. */
+export const STRATEGIES: Strategy[] = [
   { id: "bpa", label: "Best available", desc: "Take the site's top suggestion every pick",
-    plan: "Don't force a position: take the best player left each pick.", adjust: () => 0 },
-  { id: "hero_rb", label: "Hero RB", desc: "One star RB early, then WR/TE until round 6",
-    plan: "Take one star running back early, then receivers and a tight end, and wait on more running backs until round 6.",
-    adjust: (p, r, c) => (p === "RB" ? (c.RB === 0 && r <= 2 ? 6 : c.RB >= 1 && r <= 6 ? -25 : 0) : 0) },
-  { id: "zero_rb", label: "Zero RB", desc: "No RBs in rounds 1–5; load up on WR/TE",
-    plan: "Skip running backs for the first 5 rounds, load up on receivers, then grab lots of cheap running backs later.",
-    adjust: (p, r) => (p === "RB" && r <= 5 ? -30 : (p === "WR" || p === "TE") && r <= 5 ? 2 : 0) },
-  { id: "robust_rb", label: "Robust RB", desc: "RB-RB start, RBs favored through round 4",
-    plan: "Start with two running backs, then take receivers.", adjust: (p, r) => (p === "RB" ? (r <= 2 ? 12 : r <= 4 ? 3 : 0) : 0) },
-  { id: "dead_zone", label: "Skip the RB dead zone", desc: "RBs only in rounds 1–2 or 7+; WRs in 3–6",
-    plan: "Running backs taken in rounds 3–6 bust the most, so take RBs only in rounds 1–2 or after round 6 and use rounds 3–6 on receivers.",
-    adjust: (p, r) => (p === "RB" && r >= 3 && r <= 6 ? -25 : p === "WR" && r >= 3 && r <= 6 ? 4 : 0) },
-  { id: "wr_heavy", label: "WR-heavy", desc: "Favor WRs through round 4",
-    plan: "Lean on wide receivers in the first 4 rounds.", adjust: (p, r) => (p === "WR" && r <= 4 ? 7 : 0) },
-  { id: "early_qb", label: "Early elite QB", desc: "Take a QB by round 3",
-    plan: "Get a top quarterback in the first 3 rounds.", adjust: (p, r, c) => (p === "QB" && c.QB === 0 && r <= 3 ? 16 : 0) },
-  { id: "late_qb", label: "Late QB", desc: "No QB before round 9",
-    plan: "Wait on quarterback until round 9 or later and spend early picks elsewhere.", adjust: (p, r) => (p === "QB" && r <= 8 ? -60 : 0) },
-  { id: "early_te", label: "Early elite TE", desc: "Take a TE by round 3",
-    plan: "Get one of the few elite tight ends in the first 3 rounds.", adjust: (p, r, c) => (p === "TE" && c.TE === 0 && r <= 3 ? 14 : 0) },
-  { id: "late_te", label: "Late TE", desc: "No TE before round 8",
-    plan: "Wait on tight end until round 8 or later and spend early picks on RB/WR.", adjust: (p, r) => (p === "TE" && r <= 7 ? -40 : 0) },
+    plan: "Don't force a position: take the best player left who fits your roster each pick.", rule: () => 0 },
+  { id: "hero_rb", label: "Hero RB", desc: "One RB in rounds 1–2, no more until round 7",
+    plan: "Take one star running back in the first 2 rounds, then no more until round 7.",
+    rule: (p, r, c) => (p !== "RB" ? 0 : c.RB === 0 && r === 1 ? 6 : c.RB === 0 && r === 2 ? "must" : r <= 6 ? "never" : 0) },
+  { id: "zero_rb", label: "Zero RB", desc: "No RBs in rounds 1–5",
+    plan: "Skip running backs for the first 5 rounds, then take several later.",
+    rule: (p, r) => (p === "RB" && r <= 5 ? "never" : 0) },
+  { id: "robust_rb", label: "Robust RB", desc: "RB in rounds 1 and 2, RBs favored in 3–4",
+    plan: "Start with two running backs, and lean toward a third in rounds 3–4.",
+    rule: (p, r) => (p !== "RB" ? 0 : r <= 2 ? "must" : r <= 4 ? 3 : 0) },
+  { id: "dead_zone", label: "Skip the RB dead zone", desc: "No RBs in rounds 3–6",
+    plan: "Take running backs in rounds 1–2 or after round 6, and use rounds 3–6 on everything else.",
+    rule: (p, r) => (p === "RB" && r >= 3 && r <= 6 ? "never" : 0) },
+  { id: "wr_heavy", label: "WR-heavy", desc: "WRs strongly favored in rounds 1–4",
+    plan: "Lean hard on wide receivers in the first 4 rounds.", rule: (p, r) => (p === "WR" && r <= 4 ? 7 : 0) },
+  { id: "early_qb", label: "Early QB", desc: "A QB by the end of round 3", needs: "QB",
+    plan: "Get a top quarterback within the first 3 rounds.",
+    rule: (p, r, c) => (p === "QB" && c.QB === 0 && r <= 3 ? (r === 3 ? "must" : 2) : 0) },
+  { id: "late_qb", label: "Late QB", desc: "No QB before round 9", needs: "QB",
+    plan: "Wait on quarterback until round 9 or later.", rule: (p, r) => (p === "QB" && r <= 8 ? "never" : 0) },
+  { id: "early_te", label: "Early TE", desc: "A TE by the end of round 3", needs: "TE",
+    plan: "Get a top tight end within the first 3 rounds, without reaching far for one.",
+    rule: (p, r, c) => (p === "TE" && c.TE === 0 && r <= 3 ? (r === 3 ? "must" : 2) : 0) },
+  { id: "late_te", label: "Late TE", desc: "No TE before round 8", needs: "TE",
+    plan: "Wait on tight end until round 8 or later.", rule: (p, r) => (p === "TE" && r <= 7 ? "never" : 0) },
 ];
 
-/**
- * How much a season can swing from the projection, by position (sd of a log-normal multiplier), and how
- * often players miss real time. RBs are the most fragile; QBs the most stable. Roughly matches how far
- * end-of-season finishes land from preseason ranks.
- */
-const SWING: Record<Pos, { sd: number; hurt: number }> = {
-  QB: { sd: 0.22, hurt: 0.15 },
-  RB: { sd: 0.36, hurt: 0.32 },
-  WR: { sd: 0.3, hurt: 0.22 },
-  TE: { sd: 0.34, hurt: 0.2 },
-};
-
-function hashId(id: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-/** This player's season in simulation `seed`: the same in every strategy's copy of that simulation. */
-export function seasonPoints(p: RankedPlayer, seed: number): number {
-  const rng = mulberry32((hashId(p.id) ^ Math.imul(seed, 2654435761)) >>> 0);
-  const sw = SWING[p.pos];
-  // Box-Muller normal; mean-corrected so the average season equals the projection
-  const z = Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
-  const perf = Math.exp(z * sw.sd - (sw.sd * sw.sd) / 2);
-  const missed = rng() < sw.hurt ? 2 + Math.floor(rng() * 9) : 0; // 2-10 of 17 games
-  return Math.max(0, p.cur.points * perf * (1 - missed / 17));
-}
-
-function playedOut(roster: RankedPlayer[], seed: number): RankedPlayer[] {
-  return roster.map((p) => ({ ...p, cur: { ...p.cur, points: seasonPoints(p, seed) } }));
-}
+export const strategiesFor = (cfg: LeagueConfig) => STRATEGIES.filter((s) => !s.needs || (cfg.roster[s.needs] ?? 0) > 0);
 
 export interface LabSetup {
   byAdp: RankedPlayer[];
@@ -99,121 +71,124 @@ export interface LabSetup {
   opponents: BotProfile[];
   /** your end-of-mock feedback tuning, applied to every bot like in the mock draft */
   tuning?: BotTuning | null;
+  model: SeasonModel;
 }
 
 export interface DraftOutcome {
-  /** draft-day projected points of your best lineup */
-  projected: number;
-  /** what your best lineup actually scored once the season was played out (busts, breakouts, injuries) */
+  /** your points per week once the season was played out */
   points: number;
+  /** regular-season finish, 1 = best */
   rank: number;
-  opening: Pos[];          // your first four picks' positions
-  openingNames: string[];  // and who they were
-  firstPick: string;       // your first-round player
+  playoffs: boolean;
+  title: boolean;
+  positions: Pos[];  // every pick, in order
+  names: string[];
 }
 
-function shuffle<T>(arr: T[], rng: () => number): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+/** The season for simulation `seed`: compute it once and pass it to every plan's draft. */
+export const seasonFor = (setup: LabSetup, seed: number): Season => playSeason(setup.byAdp, setup.model, seed);
+
+function userPick(ctx: Parameters<typeof scoreCandidates>[0], strategy: Strategy): RankedPlayer {
+  const round = Math.floor(ctx.pickIdx / ctx.cfg.teams) + 1;
+  const c = countPositions(ctx.roster);
+  const scored = scoreCandidates(ctx, 24, strategy.id !== "bpa").map((s) => {
+    // With only enough picks left to fill the lineup, filling it beats any plan
+    const rule = s.parts.need >= 100 ? 0 : strategy.rule(s.player.pos, round, c);
+    return { p: s.player, score: s.score + (rule === "never" ? -1000 : rule === "must" ? 1000 : rule) };
+  });
+  return scored.reduce((a, b) => (b.score > a.score ? b : a)).p;
 }
 
-/** One full simulated draft with your team following `strategy`. */
-export function simulateDraft(setup: LabSetup, strategy: Strategy, seed: number): DraftOutcome {
+/** One full simulated draft with your team following `strategy`, then the season. */
+export function simulateDraft(setup: LabSetup, strategy: Strategy, seed: number, season = seasonFor(setup, seed)): DraftOutcome {
   const { byAdp, cfg, teams, rounds, userTeam } = setup;
   const rng = mulberry32(seed);
   const seatOrder = [...shuffle(setup.opponents, rng), ...shuffle(BOT_PROFILES, rng)].map((b) => tuneBot(b, setup.tuning ?? null));
   const seats = shuffle(Array.from({ length: teams }, (_, t) => t).filter((t) => t !== userTeam), rng);
   const bots: (BotProfile | null)[] = Array.from({ length: teams }, () => null);
   seats.forEach((t, i) => (bots[t] = seatOrder[i % seatOrder.length]));
-  const pickIdxs = Array.from({ length: teams }, (_, t) => teamPickIndices(t, teams, rounds));
-  let avail = byAdp;
+  const avail = byAdp.slice();
   const rosters: RankedPlayer[][] = Array.from({ length: teams }, () => []);
   const recent: RankedPlayer[] = [];
-  const total = teams * rounds;
+  const total = Math.min(teams * rounds, byAdp.length);
   for (let idx = 0; idx < total; idx++) {
     const team = teamOnClock(idx, teams);
     const ctx = {
       available: avail, roster: rosters[team], recent: recent.slice(-6), pickIdx: idx,
-      picksLeft: pickIdxs[team].filter((i) => i >= idx).length, cfg,
+      picksLeft: rounds - rosters[team].length, cfg,
     };
-    let choice: RankedPlayer;
-    if (team === userTeam) {
-      const round = Math.floor(idx / teams) + 1;
-      const c = countPositions(rosters[team]);
-      const scored = scoreCandidates(ctx, 30).map((s) => ({ p: s.player, score: s.score + strategy.adjust(s.player.pos, round, c) }));
-      scored.sort((a, b) => b.score - a.score);
-      choice = scored[0]?.p ?? avail[0];
-    } else {
-      choice = botPick(ctx, bots[team] ?? BOT_PROFILES[0], rng);
-    }
-    avail = avail.filter((p) => p.id !== choice.id);
+    const choice = team === userTeam ? userPick(ctx, strategy) : botPick(ctx, bots[team] ?? BOT_PROFILES[0], rng);
+    avail.splice(avail.indexOf(choice), 1);
     rosters[team].push(choice);
     recent.push(choice);
   }
-  const pts = rosters.map((r) => optimalLineup(playedOut(r, seed), cfg).starterPoints);
-  const mine = pts[userTeam];
+  const res = playLeague(rosters, avail, season, cfg, seed);
   return {
-    projected: optimalLineup(rosters[userTeam], cfg).starterPoints,
-    points: mine,
-    rank: 1 + pts.filter((x) => x > mine).length,
-    opening: rosters[userTeam].slice(0, 4).map((p) => p.pos),
-    openingNames: rosters[userTeam].slice(0, 4).map((p) => p.name),
-    firstPick: rosters[userTeam][0]?.name ?? "",
+    points: res.ppw[userTeam],
+    rank: res.finish[userTeam],
+    playoffs: res.playoffs[userTeam],
+    title: res.champion === userTeam,
+    positions: rosters[userTeam].map((p) => p.pos),
+    names: rosters[userTeam].map((p) => p.name),
   };
 }
+
+/** Average gap in points per week, simulation by simulation, with its standard error. */
+export interface Gap { gain: number; se: number }
+export function pairedGap(a: DraftOutcome[], b: DraftOutcome[]): Gap {
+  const d = a.map((o, i) => o.points - b[i].points);
+  const mean = d.reduce((s, x) => s + x, 0) / Math.max(d.length, 1);
+  const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(d.length - 1, 1));
+  return { gain: mean, se: sd / Math.sqrt(Math.max(d.length, 1)) };
+}
+
+/**
+ * Is a gap bigger than luck? About ten plans are compared at once, so the usual 2 standard errors would call
+ * a lucky one "better" far too often; 2.8 keeps the chance of any false alarm near 5%.
+ */
+export const isReal = (g: Gap) => g.se > 0 && Math.abs(g.gain) / g.se >= 2.8;
 
 export interface StrategyResult {
-  strategy: Strategy & { plan?: string };
+  strategy: Strategy;
   sims: number;
   avgPoints: number;
-  avgProjected: number;
   avgRank: number;
-  top3: number;
-  /** finished 1st in the league */
-  wins: number;
-  commonOpening: string;
-  commonFirst: string;
-  /** most common position and player in each of your first 4 rounds */
+  playoffs: number;
+  titles: number;
+  /** most common position in each of your first 4 rounds, and who it usually was */
   rounds: { pos: string; posShare: number; name: string }[];
-  /** vs best available, simulation by simulation: average gain and how sure we are (standard error) */
-  vsBpa?: { gain: number; se: number };
+  vsBpa: Gap;
+  vsBest: Gap;
 }
 
-export function summarize(strategy: Strategy & { plan?: string }, outcomes: DraftOutcome[], baseline?: DraftOutcome[]): StrategyResult {
-  const n = Math.max(outcomes.length, 1);
-  const mode = (xs: string[]) => {
-    const m = new Map<string, number>();
-    xs.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
-    return [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-  };
-  const rounds = [0, 1, 2, 3].map((r) => {
-    const pos = mode(outcomes.map((o) => o.opening[r] ?? ""));
+const mode = (xs: string[]) => {
+  const m = new Map<string, number>();
+  xs.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
+  return [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+};
+const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(xs.length, 1);
+
+/** Every plan, best average points per week first. `outcomes` must include "bpa". */
+export function rankStrategies(strategies: Strategy[], outcomes: Map<string, DraftOutcome[]>): StrategyResult[] {
+  const of = (s: Strategy) => outcomes.get(s.id)!;
+  const sorted = [...strategies].sort((a, b) => avg(of(b).map((o) => o.points)) - avg(of(a).map((o) => o.points)));
+  const best = of(sorted[0]);
+  const bpa = outcomes.get("bpa")!;
+  return sorted.map((strategy) => {
+    const os = of(strategy);
     return {
-      pos, posShare: outcomes.filter((o) => o.opening[r] === pos).length / n,
-      name: mode(outcomes.filter((o) => o.opening[r] === pos).map((o) => o.openingNames[r] ?? "")),
+      strategy, sims: os.length,
+      avgPoints: avg(os.map((o) => o.points)),
+      avgRank: avg(os.map((o) => o.rank)),
+      playoffs: avg(os.map((o) => +o.playoffs)),
+      titles: avg(os.map((o) => +o.title)),
+      rounds: Array.from({ length: Math.min(4, os[0]?.positions.length ?? 0) }, (_, r) => {
+        const pos = mode(os.map((o) => o.positions[r]));
+        const same = os.filter((o) => o.positions[r] === pos);
+        return { pos, posShare: same.length / os.length, name: mode(same.map((o) => o.names[r])) };
+      }),
+      vsBpa: pairedGap(os, bpa),
+      vsBest: pairedGap(os, best),
     };
   });
-  let vsBpa: StrategyResult["vsBpa"];
-  if (baseline && baseline.length === outcomes.length && outcomes.length > 1) {
-    // Paired: simulation i had the same opponents, luck and player seasons for both, so compare them directly
-    const d = outcomes.map((o, i) => o.points - baseline[i].points);
-    const mean = d.reduce((s, x) => s + x, 0) / d.length;
-    const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / (d.length - 1));
-    vsBpa = { gain: mean, se: sd / Math.sqrt(d.length) };
-  }
-  return {
-    strategy, sims: outcomes.length,
-    avgPoints: outcomes.reduce((s, o) => s + o.points, 0) / n,
-    avgProjected: outcomes.reduce((s, o) => s + o.projected, 0) / n,
-    avgRank: outcomes.reduce((s, o) => s + o.rank, 0) / n,
-    top3: outcomes.filter((o) => o.rank <= 3).length / n,
-    wins: outcomes.filter((o) => o.rank === 1).length / n,
-    commonOpening: mode(outcomes.map((o) => o.opening.join("-"))),
-    commonFirst: mode(outcomes.map((o) => o.firstPick)),
-    rounds, vsBpa,
-  };
 }

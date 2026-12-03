@@ -21,12 +21,13 @@ const toggle = (s: Set<string>, id: string) => {
  * End-of-draft check-in. How realistic was it, what felt off about the bots, and (when you drafted against your
  * leaguemates) who drafted unlike the real person. The answers tune the bots for your next mock.
  */
-export default function MockSurvey({ context, mates, onTune, onTuneMate }: {
+export default function MockSurvey({ context, mates, onTune, onTuneMate, onSent }: {
   context: Record<string, string>;
   /** leaguemates who were in this draft (empty for AI personalities) */
   mates: { id: string; name: string }[];
   onTune: (issueIds: string[]) => void;
   onTuneMate?: (managerId: string, issueIds: string[]) => void;
+  onSent?: () => void;
 }) {
   const [score, setScore] = useState<number | null>(null);
   const [issues, setIssues] = useState<Set<string>>(new Set());
@@ -58,6 +59,7 @@ export default function MockSurvey({ context, mates, onTune, onTuneMate }: {
     ].filter(Boolean).join(" · ");
     sendFeedback({ kind: "mock_realism", score, message, context }).catch(() => {});
     setDone(effects);
+    onSent?.();
   };
 
   if (done) {

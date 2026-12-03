@@ -6,7 +6,7 @@ import { POSITIONS } from "@/lib/types";
 import { roundPick } from "@/lib/engine";
 import {
   BOT_PROFILES, type BotProfile, botPick, countPositions, letterGrade, mulberry32, optimalLineup,
-  scoreCandidates, teamOnClock, teamPickIndices,
+  scoreCandidates, shuffle, simRounds, teamOnClock, teamPickIndices,
 } from "@/lib/draft";
 import type { LeaguemateProfile } from "@/lib/leaguemates";
 import { encodeMock } from "@/lib/share";
@@ -23,14 +23,10 @@ const SPEEDS = [
   { label: "Live", ms: 650 },
 ];
 
-function shuffle<T>(arr: T[], rng: () => number): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
+interface Locked { board: RankedPlayer[]; cfg: LeagueConfig; userTeam: number; leagueName: string | null }
+/** A draft in progress, kept while you look at another tab (it comes back paused). Gone on a page reload. */
+interface SavedMock { phase: Phase; picks: string[]; locked: Locked; bots: (BotProfile | null)[]; autoMe: boolean; speed: number; rng: () => number; surveyed: boolean }
+const memory: { mock: SavedMock | null } = { mock: null };
 
 export default function MockDraft({ board, cfg, leaguemates = [], myManager = null, leagueName = null, onOpenEditor, onTuneLeaguemate }: {
   board: RankedPlayer[]; cfg: LeagueConfig; leaguemates?: LeaguemateProfile[]; myManager?: string | null; leagueName?: string | null;
@@ -38,20 +34,24 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
   /** end-of-draft feedback about one leaguemate ("takes RBs earlier") edits their profile */
   onTuneLeaguemate?: (managerId: string, issueIds: string[]) => void;
 }) {
-  const teams = cfg.teams;
+  const [rawPhase, setPhase] = useState<Phase>(() => memory.mock?.phase ?? "setup");
+  const [locked, setLocked] = useState<Locked | null>(() => memory.mock?.locked ?? null);
+  // A draft keeps the settings it started with, even if the league is switched or edited halfway through
+  const lcfg = rawPhase !== "setup" && locked ? locked.cfg : cfg;
+  const lb = rawPhase !== "setup" && locked ? locked.board : board;
+  const teams = lcfg.teams;
   // K and D/ST aren't projected: simulate the skill-position rounds and reserve the last rounds for them.
   const reserved: { slot: string; n: number }[] = [
-    { slot: "K", n: cfg.roster.K ?? 0 },
-    { slot: "D/ST", n: cfg.roster.DST ?? 0 },
+    { slot: "K", n: lcfg.roster.K ?? 0 },
+    { slot: "D/ST", n: lcfg.roster.DST ?? 0 },
   ].filter((x) => x.n > 0);
-  const reservedRounds = reserved.reduce((s, x) => s + x.n, 0);
-  const rounds = Math.max(1, cfg.draft_rounds - reservedRounds);
+  const { rounds, reserved: reservedRounds, cut } = simRounds(lcfg, lb.length);
   const total = teams * rounds;
 
-  const [rawPhase, setPhase] = useState<Phase>("setup");
-  const [slot, setSlot] = useState(1);
-  const [speed, setSpeed] = useState(1);
-  const [autoMe, setAutoMe] = useState(false);
+  const [slotPick, setSlot] = useState(1);
+  const slot = Math.min(slotPick, teams); // the league may have shrunk since the slot was picked
+  const [speed, setSpeed] = useState(() => memory.mock?.speed ?? 1);
+  const [autoMe, setAutoMe] = useState(() => memory.mock?.autoMe ?? false);
   const [useLeague, setUseLeague] = useState(true);
   // Site-wide bot tuning from past end-of-draft feedback (applied to every bot when a draft starts)
   const [botTuning, setBotTuning] = useState<BotTuning | null>(null);
@@ -61,18 +61,21 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const opponents = leaguemates.filter((m) => m.managerId !== myManager);
   const leagueMode = useLeague && opponents.length > 0;
-  const [paused, setPaused] = useState(false);
-  const [picks, setPicks] = useState<string[]>([]);
-  const [locked, setLocked] = useState<{ board: RankedPlayer[]; cfg: LeagueConfig; userTeam: number; leagueName: string | null } | null>(null);
-  const [bots, setBots] = useState<(BotProfile | null)[]>([]);
+  // Already answered before switching tabs: asking again would tune the bots twice for one draft
+  const [skipSurvey, setSkipSurvey] = useState(() => memory.mock?.surveyed ?? false);
+  const [surveyed, setSurveyed] = useState(skipSurvey);
+  const [paused, setPaused] = useState(() => !!memory.mock);
+  const [picks, setPicks] = useState<string[]>(() => memory.mock?.picks ?? []);
+  const [bots, setBots] = useState<(BotProfile | null)[]>(() => memory.mock?.bots ?? []);
   const [posFilter, setPosFilter] = useState<Pos | "ALL">("ALL");
   const [q, setQ] = useState("");
-  const rngRef = useRef<() => number>(() => 0.5);
+  const rngRef = useRef<() => number>(memory.mock?.rng ?? (() => 0.5));
+  useEffect(() => {
+    memory.mock = rawPhase !== "setup" && locked ? { phase: rawPhase, picks, locked, bots, autoMe, speed, rng: rngRef.current, surveyed } : null;
+  }, [rawPhase, picks, locked, bots, autoMe, speed, surveyed]);
 
   const userTeam = rawPhase !== "setup" && locked ? locked.userTeam : slot - 1;
   const phase: Phase = rawPhase === "live" && picks.length >= total ? "done" : rawPhase;
-  const lb = locked?.board ?? board;
-  const lcfg = locked?.cfg ?? cfg;
   const byId = useMemo(() => new Map(lb.map((p) => [p.id, p])), [lb]);
   const byAdp = useMemo(() => [...lb].sort((a, b) => a.cur.adp - b.cur.adp), [lb]);
   const taken = useMemo(() => new Set(picks), [picks]);
@@ -136,19 +139,24 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
 
   // Seeded from the click's timestamp, so every mock plays out differently.
   const start = (startSlot: number, entropy: number) => {
+    // Read the saved tuning now: an account sync may have updated it since this page loaded
+    const tuning = loadBotTuning();
+    setBotTuning(tuning);
     const seed = Math.floor(entropy * 1000) % 2 ** 31;
     const rng = mulberry32(seed);
     rngRef.current = rng;
     // Leaguemates first (their real tendencies), topped up with stock personalities if the league is short.
     const order: BotProfile[] = (leagueMode
       ? [...shuffle(opponents, rng), ...shuffle(BOT_PROFILES, rng)]
-      : shuffle(BOT_PROFILES, rng)).map((b) => tuneBot(b, botTuning));
+      : shuffle(BOT_PROFILES, rng)).map((b) => tuneBot(b, tuning));
     const b: (BotProfile | null)[] = [];
     let k = 0;
     for (let t = 0; t < teams; t++) b.push(t === startSlot - 1 ? null : order[k++ % order.length]);
     setBots(b);
     setLocked({ board, cfg, userTeam: startSlot - 1, leagueName: leagueMode ? leagueName : null });
     setShareMsg(null);
+    setSurveyed(false);
+    setSkipSurvey(false);
     setPicks([]);
     setPaused(false);
     setPhase("live");
@@ -179,7 +187,8 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
         <p className="mt-1 text-sm text-slate-400">
           {cfg.draft_rounds}-round snake draft vs. {teams - 1} AI bots drafting from the live {TARGET} ADP + VORP board with roster-need logic for
           {" "}{cfg.roster.QB} QB · {cfg.roster.RB} RB · {cfg.roster.WR} WR · {cfg.roster.TE} TE · {cfg.roster.FLEX} FLEX.
-          {reservedRounds > 0 && ` Rounds ${rounds + 1}–${cfg.draft_rounds} are reserved for ${reserved.map((x) => x.slot).join(" and ")} (not projected).`}
+          {reservedRounds > 0 && ` Rounds ${cfg.draft_rounds - reservedRounds + 1}–${cfg.draft_rounds} are reserved for ${reserved.map((x) => x.slot).join(" and ")} (not projected).`}
+          {cut > 0 && ` Only the first ${rounds} rounds are drafted, because the projected player pool runs out after that.`}
         </p>
         <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-slate-400">Your draft slot</h3>
         <div className="grid grid-cols-6 gap-2 sm:grid-cols-12">
@@ -275,7 +284,8 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
       if (canShare) await navigator.share({ title: `My ${TARGET} mock draft`, url });
       else await navigator.clipboard.writeText(url);
       setShareMsg(canShare ? "Shared!" : "Link copied!");
-    } catch {
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // closed the share sheet on purpose
       window.prompt("Copy your share link:", url);
     }
   };
@@ -296,7 +306,7 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
   const suggestedIds = new Set(suggestions.map((s) => s.player.id));
 
   return (
-    // A sideways swipe mid-draft would leave the page and lose the draft, so phones don't page from here
+    // A sideways swipe mid-draft would leave the draft by accident, so phones don't page from here
     <section className="space-y-4" data-noswipe-page={phase === "live" ? "" : undefined}>
       {/* status bar */}
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 ring-1 ring-slate-800">
@@ -349,10 +359,10 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
         </div>
       )}
 
-      {phase === "done" && (
-        <MockSurvey context={{ opponents: locked?.leagueName ? "leaguemates" : "personalities", teams: String(teams), slot: String(userTeam + 1) }}
+      {phase === "done" && !skipSurvey && (
+        <MockSurvey onSent={() => setSurveyed(true)} context={{ opponents: locked?.leagueName ? "leaguemates" : "personalities", teams: String(teams), slot: String(userTeam + 1) }}
           mates={bots.flatMap((b) => (b && "managerId" in b ? [{ id: (b as LeaguemateProfile).managerId, name: b.name }] : []))}
-          onTune={(ids) => { const next = applyBotIssues(botTuning, ids); saveBotTuning(next); setBotTuning(next); }}
+          onTune={(ids) => { const next = applyBotIssues(loadBotTuning(), ids); saveBotTuning(next); setBotTuning(next); }}
           onTuneMate={onTuneLeaguemate} />
       )}
       {phase === "done" && (
@@ -392,7 +402,7 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
           <div className="rounded-xl bg-slate-900/60 p-4 ring-1 ring-slate-800">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Replay: biggest missed opportunities</div>
             {replay.misses.length === 0 ? (
-              <p className="mt-1 text-sm text-slate-300">None: at every pick you took the best projected player available at that position.</p>
+              <p className="mt-1 text-sm text-slate-300">None worth more than 8 points: you took the best (or nearly the best) projected player at that position every time.</p>
             ) : (
               <ul className="mt-1 space-y-1 text-sm">
                 {replay.misses.map((m) => (
@@ -574,7 +584,7 @@ export default function MockDraft({ board, cfg, leaguemates = [], myManager = nu
           ))}
           {reservedRounds > 0 && (
             <>
-              <div className="flex items-center justify-center border-t border-slate-800 bg-slate-900 text-[10px] text-slate-500">R{rounds + 1}{reservedRounds > 1 ? `–${cfg.draft_rounds}` : ""}</div>
+              <div className="flex items-center justify-center border-t border-slate-800 bg-slate-900 text-[10px] text-slate-500">R{lcfg.draft_rounds - reservedRounds + 1}{reservedRounds > 1 ? `–${lcfg.draft_rounds}` : ""}</div>
               <div className="border-l border-t border-slate-800 px-2 py-2 text-[11px] text-slate-500" style={{ gridColumn: `span ${teams}` }}>
                 Reserved for {reserved.map((x) => x.slot).join(" and ")}: every team fills these slots late; kickers and defenses aren&apos;t projected.
               </div>

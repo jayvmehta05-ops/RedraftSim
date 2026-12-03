@@ -312,7 +312,8 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
 
   const drafts: LeagueDraft[] = [];
   const picks = lg.draftDetail?.drafted ? lg.draftDetail.picks ?? [] : [];
-  if (picks.length) {
+  // Auction "rounds" are just nomination order, so they say nothing about who takes which position early
+  if (picks.length && s.draftSettings?.type !== "AUCTION") {
     // Look up drafted players' names and positions in one request. (ESPN rejects a `limit` inside this filter,
     // so use the lightweight players endpoint with a top-level filterIds.)
     const ids = Array.from(new Set(picks.map((p) => p.playerId)));

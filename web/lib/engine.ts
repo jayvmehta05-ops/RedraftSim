@@ -115,11 +115,13 @@ export function computeBoard(players: RawPlayer[], cfg: LeagueConfig): { board: 
     .sort((a, b) => b.vorp - a.vorp || b.points - a.points);
 
   const w = cfg.projection.market_adp_weight;
+  // The market rank comes from one-QB drafts, so it says nothing about QBs when a second one can start
+  const oneQb = cfg.roster.QB + (cfg.roster.SUPERFLEX ?? 0) < 2;
   const posCount: Record<string, number> = {};
   const withRank = scored.map((r, i) => {
     posCount[r.pos] = (posCount[r.pos] ?? 0) + 1;
     const rank = i + 1;
-    const blend = r.p.marketRank != null ? (1 - w) * rank + w * r.p.marketRank : rank;
+    const blend = r.p.marketRank != null && (oneQb || r.pos !== "QB") ? (1 - w) * rank + w * r.p.marketRank : rank;
     return { ...r, rank, posRank: posCount[r.pos], adpScore: r.p.adpOverride ?? blend };
   });
   const adpOrder = [...withRank].sort((a, b) => a.adpScore - b.adpScore || a.rank - b.rank);

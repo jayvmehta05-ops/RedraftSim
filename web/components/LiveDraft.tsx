@@ -54,7 +54,9 @@ export default function LiveDraft({ board, cfg }: { board: RankedPlayer[]; cfg: 
         setUpdatedAt(new Date().toLocaleTimeString());
         if (d.status !== "complete") timer = setTimeout(load, POLL_MS);
       } catch (e) {
-        if (!stop) setError(e instanceof Error ? e.message : "Couldn't reach Sleeper");
+        if (stop) return;
+        setError(e instanceof Error ? e.message : "Couldn't reach Sleeper");
+        timer = setTimeout(load, POLL_MS); // one dropped request must not freeze the board mid-draft
       }
     };
     load();

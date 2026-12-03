@@ -49,6 +49,15 @@ export function mulberry32(seed: number) {
   };
 }
 
+export function shuffle<T>(arr: T[], rng: () => number): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function gaussian(rng: () => number) {
   const u = Math.max(rng(), 1e-9);
   const v = rng();
@@ -67,6 +76,17 @@ export function teamPickIndices(team: number, teams: number, rounds: number): nu
   const out: number[] = [];
   for (let i = 0; i < teams * rounds; i++) if (teamOnClock(i, teams) === team) out.push(i);
   return out;
+}
+
+/**
+ * Rounds the simulator drafts. K and D/ST aren't projected, so their rounds are left for the end, and very long
+ * (dynasty-style) drafts stop when the projected player pool would run out.
+ */
+export function simRounds(cfg: LeagueConfig, poolSize: number) {
+  const reserved = (cfg.roster.K ?? 0) + (cfg.roster.DST ?? 0);
+  const wanted = Math.max(1, cfg.draft_rounds - reserved);
+  const rounds = Math.max(1, Math.min(wanted, Math.floor(poolSize / cfg.teams)));
+  return { rounds, reserved, cut: wanted - rounds };
 }
 
 // ------------------------------------------------------------------ rosters / needs
@@ -107,12 +127,16 @@ function needScore(pos: Pos, c: Counts, round: number, picksLeft: number, cfg: L
   const slots = cfg.roster[pos];
   if (pos === "QB" || pos === "TE") {
     if (c[pos] < slots) {
-      let s = pos === "QB" && round <= 2 ? -8 : pos === "QB" ? 2 : 1;
+      // One-QB leagues wait on QB; with two startable QB spots they go in round 1
+      const twoQb = cfg.roster.QB + (cfg.roster.SUPERFLEX ?? 0) >= 2;
+      let s = pos === "QB" && round <= 2 ? (twoQb ? 2 : -8) : pos === "QB" ? 2 : 1;
       if (round >= 7) s += 4;
       if (round >= 10) s += 10;
       return s;
     }
     if (pos === "QB" && open.SUPERFLEX > 0) return 4 + (round >= 4 ? 3 : 0); // superflex: a 2nd QB starts
+    // superflex is filled: a third QB is normal insurance from the middle rounds on
+    if (pos === "QB" && (cfg.roster.SUPERFLEX ?? 0) > 0 && c.QB === slots + (cfg.roster.SUPERFLEX ?? 0)) return round < 8 ? -20 : -2;
     if (c[pos] === slots) return round < 11 ? -40 : -6; // backup only very late
     return -100;
   }
@@ -120,8 +144,9 @@ function needScore(pos: Pos, c: Counts, round: number, picksLeft: number, cfg: L
   if (open[pos] > 0) return 3 + (round >= 6 ? 3 : 0);
   if (cfg.flex_eligible.includes(pos) && open.FLEX > 0) return 1.5;
   if (open.SUPERFLEX > 0) return 1;
-  if (c[pos] >= 7) return -50;
-  if (c[pos] >= 6) return -10;
+  const cap = Math.max(7, Math.round(cfg.draft_rounds * 0.45)); // deeper drafts carry more of each
+  if (c[pos] >= cap) return -50;
+  if (c[pos] >= cap - 1) return -10;
   // Balance bench: lean toward the thinner of RB/WR
   const other = pos === "RB" ? c.WR : c.RB;
   return c[pos] > other + 1 ? -2 : 0.5;
@@ -152,12 +177,22 @@ export interface Scored {
 }
 
 /** Deterministic part of the pick score (no personality / noise). Also used for "Suggested" picks. */
-export function scoreCandidates(ctx: PickContext, window = 24): Scored[] {
+export function scoreCandidates(ctx: PickContext, window = 24, everyPos = false): Scored[] {
   const { available, roster, recent, pickIdx, picksLeft, cfg } = ctx;
   const pickNo = pickIdx + 1;
   const round = Math.ceil(pickNo / cfg.teams);
   const c = countPositions(roster);
   const cands = available.slice(0, window);
+  const open = openStarterSlots(c, cfg);
+  const mustFill = picksLeft <= open.QB + open.RB + open.WR + open.TE + open.FLEX + open.SUPERFLEX;
+  if (everyPos || mustFill) {
+    // The position a team still has to fill may be nowhere near the top of the list
+    for (const pos of POSITIONS) {
+      if (cands.some((p) => p.pos === pos)) continue;
+      const p = available.find((x) => x.pos === pos);
+      if (p) cands.push(p);
+    }
+  }
   const vorps = cands.map((p) => p.cur.vorp).sort((a, b) => a - b);
   const med = vorps[Math.floor(vorps.length / 2)] ?? 0;
   return cands.map((p) => {

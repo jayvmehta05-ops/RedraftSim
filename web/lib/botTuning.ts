@@ -92,7 +92,14 @@ export function describeBotTuning(t: BotTuning | null): string[] {
 export function loadBotTuning(): BotTuning | null {
   try {
     const raw = localStorage.getItem(BOT_TUNING_KEY);
-    return raw ? { ...blankBotTuning(), ...JSON.parse(raw) } : null;
+    const t = raw ? JSON.parse(raw) : null;
+    if (!t || typeof t !== "object") return null;
+    // A damaged or old save must never turn every bot's score into NaN
+    const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : 0);
+    return {
+      lean: Object.fromEntries(POSITIONS.map((p) => [p, num(t.lean?.[p], -6, 6)])) as Record<Pos, number>,
+      noise: num(t.noise, -2, 3), runs: num(t.runs, -0.9, 0.9), rookies: num(t.rookies, -6, 6), surveys: num(t.surveys, 0, 1e6),
+    };
   } catch { return null; }
 }
 export function saveBotTuning(t: BotTuning | null) {
