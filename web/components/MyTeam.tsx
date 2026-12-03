@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { powerRankings } from "@/lib/league";
-import { lockedSet, toggleLock } from "@/lib/rosters";
+import { boardMaps, lockedSet, toggleLock } from "@/lib/rosters";
 import type { LeaguemateProfile } from "@/lib/leaguemates";
 import { SOURCE, TARGET } from "@/lib/season";
 import { type Horizon, type Partner, type TradeEval as BaseTrade, type Valued, findTradesFor, lineupSlots, lineupValue, shopPlayer } from "@/lib/trade";
@@ -14,7 +14,8 @@ import { LoanControls } from "./Loans";
 import TradeReportSheet from "./TradeReportSheet";
 import { afterLoans } from "@/lib/loans";
 import { type LivePlayer, livePoints, useLiveWeek } from "@/lib/live";
-import { statusLabel } from "@/lib/weekly";
+import { statusLabel, teamPlan } from "@/lib/weekly";
+import type { WeekState } from "@/lib/useWeek";
 import { applyTradeRating, reportTradeRating } from "./RateTrade";
 import { type Rating, boostMine } from "@/lib/tradeTuning";
 import { type LeagueTeam, useLeagueTeams } from "./useLeagueTeams";
@@ -41,7 +42,7 @@ function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, l
     return (
       <div className="flex items-center gap-3 border-b border-slate-800/70 bg-slate-950 px-4 py-2.5 last:border-0">
         <span className="w-12 text-[11px] font-bold text-slate-500">{slot}</span>
-        <span className="text-sm italic text-rose-300">Empty: no eligible player on this roster</span>
+        <span className="text-sm italic text-rose-300">Empty: no one healthy can play here</span>
       </div>
     );
   }
@@ -174,7 +175,9 @@ function PlayerActions({ loanControls, onRate, onReport, cfg, player, owner, isM
 }
 
 /** Rosters: any team's best lineup and bench. Click a player to trade for them, or to shop your own. */
-export default function MyTeam({ board, cfg, league, myManager, leaguemates, weeksLeft, tradesOpen, keeper, onGo, onOpenEditor, onLeagueEdit, week }: {
+export default function MyTeam({ board, cfg, league, myManager, leaguemates, weeksLeft, tradesOpen, keeper, onGo, onOpenEditor, onLeagueEdit, week, weekState }: {
+  /** this week's projections, so "Best lineup" here is the same one Start/Sit picks */
+  weekState: WeekState;
   /** current NFL week (for 1-week loans) */
   week: number;
   board: RankedPlayer[]; cfg: LeagueConfig; league: ImportedLeague; myManager: string; leaguemates: LeaguemateProfile[];
@@ -232,8 +235,16 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
   const view = useMemo(() => {
     if (!viewing) return null;
     const { bench, total } = lineupValue(viewing.roster, cfg);
-    return { slots: lineupSlots(viewing.roster, cfg), bench, total };
-  }, [viewing, cfg]);
+    const { data, now } = weekState;
+    const plan = data && !data.offseason && now ? teamPlan(league, viewing.id, boardMaps(board), data, cfg, now) : null;
+    if (!plan) return { slots: lineupSlots(viewing.roster, cfg), bench, total };
+    // In season the lineup shown is this week's: same numbers and same injury rules as Start/Sit
+    const valued = new Map(viewing.roster.map((x) => [x.p.id, x]));
+    return {
+      slots: plan.slots.map((s) => ({ slot: s.slot, x: s.x ? valued.get(s.x.p.id) ?? null : null })),
+      bench: plan.bench.flatMap((w) => valued.get(w.p.id) ?? []), total,
+    };
+  }, [viewing, cfg, weekState, league, board]);
 
   // The real lineup on the platform vs the best lineup: who's started over whom
   const platformName = league.provider === "espn" ? "ESPN" : league.provider === "sleeper" ? "Sleeper" : null;
@@ -291,11 +302,11 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
   const notes: { text: string; go?: "trades" | "waivers" }[] = [];
   if (isMine) {
     if (weakest && weakest[1] < -0.05) {
-      notes.push({ text: `Your ${POS_NAME[weakest[0]]}s are ${Math.round(-weakest[1] * 100)}% below the league-average starter, your biggest weakness.`, go: "trades" });
+      notes.push({ text: `Your ${POS_NAME[weakest[0]]}s are ${Math.round(-weakest[1] * 100)}% below the league-average starter, your biggest weakness.`, go: tradesOpen ? "trades" : "waivers" });
     }
-    const hurtStarters = view.slots.filter((s) => s.x && ["IR", "Out", "PUP", "Doubtful"].includes(s.x.p.injury ?? ""));
+    const hurtStarters = view.slots.filter((s) => s.x && ["IR", "Out", "PUP", "Doubtful"].includes(s.x.p.injury ?? "")); // only a player whose game has started, or no weekly data
     if (hurtStarters.length) {
-      notes.push({ text: `${hurtStarters.map((s) => s.x!.p.name).join(", ")} ${hurtStarters.length === 1 ? "is" : "are"} injured but still in your best lineup on value. Check who's healthy this week.`, go: "waivers" });
+      notes.push({ text: `${hurtStarters.map((s) => s.x!.p.name).join(", ")} ${hurtStarters.length === 1 ? "is" : "are"} injured. Check Start/Sit before kickoff.`, go: "waivers" });
     }
     const emptySlots = view.slots.filter((s) => !s.x).length;
     if (emptySlots) notes.push({ text: `${emptySlots} starting spot${emptySlots === 1 ? " has" : "s have"} no eligible player.`, go: "waivers" });
@@ -417,7 +428,7 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
         </div>
       )}
       <div>
-        <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">Best lineup</h3>
+        <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">Best lineup this week</h3>
         <div className="overflow-hidden rounded-xl ring-1 ring-slate-800">
           {view.slots.map((s, i) => rowFor(s.x, s.slot, false, `${s.slot}-${i}`))}
         </div>
@@ -433,8 +444,8 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
       )}
 
       <p className="text-[11px] text-slate-500">
-        Best lineup = the starters with the most projected points for the {horizonLabel}, under your league&apos;s roster slots.
-        It isn&apos;t a weekly start/sit call (matchups and byes aren&apos;t modeled).{lineupDiff ? ` Tags show where each player actually is in the lineup set on ${platformName}.` : ""}
+        Best lineup is this week&apos;s, the same one Start/Sit picks: nobody who is out or on bye. The totals and position bars are for the {horizonLabel}.
+        {lineupDiff ? ` Tags show where each player actually is in the lineup set on ${platformName}.` : ""}
         {viewing.unmatched > 0 && ` ${viewing.unmatched} rostered player${viewing.unmatched === 1 ? " isn't" : "s aren't"} shown (kickers, defenses or players outside our board).`}
         {" "}Wrong players? Refresh rosters in Trades or edit them in the league editor.
       </p>

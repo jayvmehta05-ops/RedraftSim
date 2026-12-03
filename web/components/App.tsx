@@ -18,6 +18,8 @@ import BigBoard from "./BigBoard";
 import HelpPanel, { HelpButton } from "./HelpPanel";
 import LeagueEditor from "./LeagueEditor";
 import { LEAGUE_GROUPS } from "@/lib/help";
+import { useWeek } from "@/lib/useWeek";
+import { withLiveInjuries } from "@/lib/weekly";
 import FeedbackButton from "./Feedback";
 import KeeperCalc from "./KeeperCalc";
 import LiveDraft from "./LiveDraft";
@@ -284,6 +286,10 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
 
   const cfg = useMemo(() => applyToggles(config, toggles), [config, toggles]);
   const { board, replacement } = useMemo(() => computeBoard(data.players, cfg), [data.players, cfg]);
+  // Today's injury news on every player (the board itself is rebuilt weekly)
+  const weekState = useWeek();
+  const week = weekState.data;
+  const liveBoard = useMemo(() => (week && !week.offseason ? withLiveInjuries(board, week) : board), [board, week]);
   const nonDefault = !sameToggles(toggles, defaults);
   const m = data.meta;
   // Fixed locale + UTC so the server-rendered HTML and the browser produce the same text (no hydration mismatch)
@@ -443,12 +449,12 @@ export default function App({ data, trends, config: siteConfig }: { data: BoardD
         {tab === "trades" && !league && ready && (
           <StartHere onImport={addLeague} onOpenEditor={() => setEditorOpen(true)} onBoard={() => go("board")} onMock={() => go("mock")} />
         )}
-        {ready && tab === "board" && <BigBoard board={board} cfg={cfg} nonDefault={nonDefault} showEspn={m.publication?.show_espn_fields !== false} />}
+        {ready && tab === "board" && <BigBoard board={liveBoard} cfg={cfg} nonDefault={nonDefault} showEspn={m.publication?.show_espn_fields !== false} />}
         {(tab === "mock" || tab === "lab") && <DraftHub mode={tab} board={board} cfg={cfg} leaguemates={leaguemates} myManager={myManager} leagueName={league?.name ?? null} onOpenEditor={() => setEditorOpen(true)}
           onTuneLeaguemate={(id, ids) => setOverrides({ ...overrides, [id]: applyMateIssues(overrides[id] ?? overrideFromLearned(learned.find((l) => l.managerId === id)), ids) })} />}
-        {tab === "live" && <LiveDraft board={board} cfg={cfg} />}
+        {tab === "live" && <LiveDraft board={liveBoard} cfg={cfg} league={league} myManager={myManager} />}
         {tab === "trades" && league && (
-          <LeagueHub key={leagueKey(league)} board={board} cfg={cfg} league={league} myManager={myManager} leaguemates={leaguemates}
+          <LeagueHub key={leagueKey(league)} weekState={weekState} board={liveBoard} cfg={cfg} league={league} myManager={myManager} leaguemates={leaguemates}
             throughWeek={m.throughWeek} keeper={keeper} onOpenSettings={() => setSettingsOpen(true)} swipeRef={leagueSwipe}
             onLeagueRefreshed={refreshLeague} onChooseManager={chooseManager} onOpenEditor={() => setEditorOpen(true)} onLeagueEdit={editLeague} />
         )}

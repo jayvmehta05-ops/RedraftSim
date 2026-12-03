@@ -2,12 +2,12 @@
  * GET /api/week: this NFL week's matchups, byes, kickoff times, injury status and ESPN's weekly
  * projection for every fantasy-relevant QB/RB/WR/TE. Public data only, no user input.
  *
- * Cached at the CDN for 30 minutes (projections and injury tags change through the week), so ESPN
- * sees at most a couple of requests an hour no matter how many people use Start/Sit.
+ * Injury status comes from two ESPN sources (the fantasy player pool and the NFL injury report); the worse one
+ * wins. Cached at the CDN for 3 minutes because players are ruled out right up to kickoff.
  */
 import { connection } from "next/server";
 import { STAT_KEYS, type StatKey } from "@/lib/types";
-import type { WeekData } from "@/lib/weekly";
+import { type WeekData, worstStatus } from "@/lib/weekly";
 
 const ESPN = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons";
 const UA = { "User-Agent": "future-fantasy/1.0 (weekly projections)" };
@@ -24,6 +24,31 @@ async function json<T>(url: string, headers: Record<string, string> = {}): Promi
   const r = await fetch(url, { headers: { ...UA, ...headers }, cache: "no-store" });
   if (!r.ok) throw new Error(`${url.split("?")[0]} returned ${r.status}`);
   return r.json() as Promise<T>;
+}
+
+/** The injury report's words -> the fantasy pool's. */
+const REPORT: Record<string, string> = { Questionable: "QUESTIONABLE", Doubtful: "DOUBTFUL", Out: "OUT", "Injured Reserve": "INJURY_RESERVE", Suspension: "SUSPENSION" };
+interface InjuryReport {
+  injuries?: { injuries?: { status?: string; date?: string; details?: { type?: string }; athlete?: { links?: { href?: string }[] } }[] }[];
+}
+
+/** ESPN's NFL injury report, keyed by player id. A second opinion only: if it's down, the rest still works. */
+async function injuryReport(): Promise<Map<string, { inj: string | null; part?: string }>> {
+  const out = new Map<string, { inj: string | null; part?: string }>();
+  try {
+    const r = await json<InjuryReport>("https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries");
+    for (const t of r.injuries ?? []) for (const i of t.injuries ?? []) {
+      const id = i.athlete?.links?.map((l) => /\/id\/(\d+)/.exec(l.href ?? "")?.[1]).find(Boolean);
+      if (!id || out.has(id)) continue; // newest entry first
+      const part = i.details?.type;
+      // an "Out" from before this week's games is last week's news
+      const fresh = !i.date || Date.now() - Date.parse(i.date) < 6 * 864e5;
+      out.set(id, { inj: fresh || i.status !== "Out" ? REPORT[i.status ?? ""] ?? null : null, part: part && !/^(not specified|undisclosed)$/i.test(part) ? part : undefined });
+    }
+  } catch (e) {
+    console.warn("[week] injury report", e instanceof Error ? e.message : e);
+  }
+  return out;
 }
 
 interface Game { homeProTeamId: number; awayProTeamId: number; date: number }
@@ -71,18 +96,20 @@ export async function GET() {
         filterStatsForTopScoringPeriodIds: { value: 1, additionalValue: [`11${season}${week}`] },
       },
     };
-    const pool = await json<{ players: { player: { id: number; proTeamId: number; injuryStatus?: string; stats?: { scoringPeriodId: number; statSourceId: number; statSplitTypeId: number; stats?: Record<string, number> }[] } }[] }>(
-      `${ESPN}/${season}/segments/0/leaguedefaults/3?view=kona_player_info`, { "X-Fantasy-Filter": JSON.stringify(filter) });
+    const [report, pool] = await Promise.all([injuryReport(), json<{ players: { player: { id: number; proTeamId: number; injuryStatus?: string; stats?: { scoringPeriodId: number; statSourceId: number; statSplitTypeId: number; stats?: Record<string, number> }[] } }[] }>(
+      `${ESPN}/${season}/segments/0/leaguedefaults/3?view=kona_player_info`, { "X-Fantasy-Filter": JSON.stringify(filter) })]);
 
     const players: WeekData["players"] = {};
     for (const { player: p } of pool.players ?? []) {
       const proj = p.stats?.find((s) => s.statSourceId === 1 && s.statSplitTypeId === 1 && s.scoringPeriodId === week);
       const line = STAT_KEYS.map(() => 0);
       if (proj?.stats) for (const [id, key] of Object.entries(STAT_IDS)) line[STAT_KEYS.indexOf(key)] = Math.round((proj.stats[id] ?? 0) * 100) / 100;
-      players[String(p.id)] = { team: abbr(p.proTeamId), inj: p.injuryStatus && p.injuryStatus !== "ACTIVE" ? p.injuryStatus : null, proj: proj ? line : null };
+      const rep = report.get(String(p.id));
+      const inj = worstStatus(p.injuryStatus && p.injuryStatus !== "ACTIVE" ? p.injuryStatus : null, rep?.inj ?? null);
+      players[String(p.id)] = { team: abbr(p.proTeamId), inj, ...(inj && rep?.part ? { part: rep.part } : {}), proj: proj ? line : null };
     }
     const body: WeekData = { season, week, offseason: false, generatedAt: new Date().toISOString(), teams, players, upcoming };
-    return Response.json(body, { headers: cache(1800) });
+    return Response.json(body, { headers: cache(180) });
   } catch (e) {
     console.warn("[week]", e instanceof Error ? e.message : e);
     return Response.json({ error: "Weekly projections are unavailable right now. Try again in a few minutes." }, { status: 502, headers: { "Cache-Control": "no-store" } });
@@ -90,5 +117,5 @@ export async function GET() {
 }
 
 function cache(seconds: number) {
-  return { "Cache-Control": `public, max-age=300, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}` };
+  return { "Cache-Control": `public, max-age=60, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}` };
 }

@@ -30,14 +30,15 @@ export function simulateAvailability(s: SimState, fromIdx: number, untilIdx: num
   const taken0 = new Set(s.picks);
   const avail0 = s.byAdp.filter((p) => !taken0.has(p.id));
   const rosters0: RankedPlayer[][] = Array.from({ length: s.teams }, () => []);
-  s.picks.forEach((id, i) => rosters0[teamOnClock(i, s.teams)].push(s.byId.get(id)!));
+  // kickers, defenses and players off the board have no entry
+  s.picks.forEach((id, i) => { const p = s.byId.get(id); if (p) rosters0[teamOnClock(i, s.teams)].push(p); });
   const pickIdxs = Array.from({ length: s.teams }, (_, t) => teamPickIndices(t, s.teams, s.rounds));
   const rng = mulberry32(seed);
 
   for (let n = 0; n < sims; n++) {
     let avail = avail0;
     const rosters = rosters0.map((r) => r.slice());
-    const recent = s.picks.slice(-6).map((id) => s.byId.get(id)!);
+    const recent = s.picks.slice(-6).flatMap((id) => s.byId.get(id) ?? []);
     for (let idx = fromIdx; idx < untilIdx; idx++) {
       const team = teamOnClock(idx, s.teams);
       if (team === skipTeam) continue;
@@ -45,6 +46,7 @@ export function simulateAvailability(s: SimState, fromIdx: number, untilIdx: num
         available: avail, roster: rosters[team], recent: recent.slice(-6), pickIdx: idx,
         picksLeft: pickIdxs[team].filter((i) => i >= idx).length, cfg: s.cfg,
       }, s.bots[team] ?? BOT_PROFILES[0], rng);
+      if (!choice) break; // board is empty
       avail = avail.filter((p) => p.id !== choice.id);
       rosters[team].push(choice);
       recent.push(choice);

@@ -161,7 +161,7 @@ async function importSleeper(id: string): Promise<ImportedLeague> {
     `https://api.sleeper.app/v1/league/${lg.league_id}/users`).catch(() => []);
   const managers = users.map((u) => ({ id: u.user_id, name: u.display_name }));
   const sleeperRosters = await getJson<{
-    roster_id: number; owner_id: string | null; players: string[] | null; starters?: string[] | null;
+    roster_id: number; owner_id: string | null; players: string[] | null; starters?: string[] | null; reserve?: string[] | null;
     settings?: { wins?: number; losses?: number; ties?: number; fpts?: number; fpts_decimal?: number; waiver_budget_used?: number };
   }[]>(
     `https://api.sleeper.app/v1/league/${lg.league_id}/rosters`).catch(() => []);
@@ -172,6 +172,7 @@ async function importSleeper(id: string): Promise<ImportedLeague> {
     .map((r) => ({
       managerId: String(r.owner_id), playerIds: (r.players ?? []).map(String), idType: "sleeper" as const,
       starters: (r.starters ?? []).filter((id) => id && id !== "0").map(String),
+      reserve: (r.reserve ?? []).map(String),
       ...weekly.get(String(r.owner_id)),
       record: {
         wins: r.settings?.wins ?? 0, losses: r.settings?.losses ?? 0, ties: r.settings?.ties ?? 0,
@@ -232,7 +233,7 @@ interface EspnLeague {
     id: number; name?: string; location?: string; nickname?: string; owners?: string[];
     roster?: { entries?: {
       playerId: number; lineupSlotId?: number;
-      playerPoolEntry?: { player?: {
+      playerPoolEntry?: { player?: { injuryStatus?: string;
         fullName?: string; defaultPositionId?: number;
         stats?: { scoringPeriodId: number; statSourceId: number; statSplitTypeId: number; appliedTotal?: number }[];
       } };
@@ -295,7 +296,8 @@ function espnWeek(t: NonNullable<EspnLeague["teams"]>[number], w: number | undef
       const v = p?.stats?.find((x) => x.scoringPeriodId === w && x.statSourceId === source && x.statSplitTypeId === 1)?.appliedTotal;
       return v == null ? null : Math.round(v * 100) / 100;
     };
-    return { id: String(e.playerId), name: p?.fullName ?? "", pos: ESPN_POS[p?.defaultPositionId ?? 0] ?? "", slot: e.lineupSlotId ?? 20, proj: pts(1), act: pts(0) };
+    return { id: String(e.playerId), name: p?.fullName ?? "", pos: ESPN_POS[p?.defaultPositionId ?? 0] ?? "", slot: e.lineupSlotId ?? 20, proj: pts(1), act: pts(0),
+      inj: p?.injuryStatus && p.injuryStatus !== "ACTIVE" ? p.injuryStatus : null };
   });
   return players.some((p) => p.proj != null) ? { w, players } : undefined;
 }
@@ -389,6 +391,7 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
       managerId: String(t.id), playerIds: (t.roster?.entries ?? []).map((e) => String(e.playerId)), idType: "espn" as const,
       // lineup slot 20 = bench, 21 = IR; everything else is a starting slot
       starters: (t.roster?.entries ?? []).filter((e) => e.lineupSlotId != null && e.lineupSlotId !== 20 && e.lineupSlotId !== 21).map((e) => String(e.playerId)),
+      reserve: (t.roster?.entries ?? []).filter((e) => e.lineupSlotId === 21).map((e) => String(e.playerId)),
       ...weekly.get(String(t.id)),
       week: espnWeek(t, lg.scoringPeriodId),
       record: {

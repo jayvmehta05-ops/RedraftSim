@@ -12,6 +12,8 @@ export interface LeagueTeam {
   unmatched: number;
   record?: { wins: number; losses: number; ties: number; pointsFor: number };
   faabLeft?: number;
+  /** board ids of players in an IR slot */
+  parked: Set<string>;
 }
 
 /** Every team's roster valued for the chosen horizon, plus the free-agent pool (board players nobody rosters). */
@@ -25,6 +27,7 @@ export function useLeagueTeams(board: RankedPlayer[], league: ImportedLeague | n
       return {
         id: r.managerId, name: names.get(r.managerId) ?? `Team ${r.managerId}`, roster: players.map(value),
         unmatched: unmatchedCount(r, byId, byEspn), record: r.record, faabLeft: r.faabLeft,
+        parked: new Set((r.reserve ?? []).flatMap((id) => (r.idType === "espn" ? byEspn.get(id) : byId.get(id))?.id ?? [])),
       };
     });
     const rostered = new Set(teams.flatMap((t) => t.roster.map((x) => x.p.id)));

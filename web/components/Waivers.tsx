@@ -6,6 +6,7 @@ import { SOURCE, TARGET } from "@/lib/season";
 import type { Horizon } from "@/lib/trade";
 import type { ImportedLeague, LeagueConfig, Pos, RankedPlayer } from "@/lib/types";
 import { POSITIONS } from "@/lib/types";
+import { statusLabel } from "@/lib/weekly";
 import { useLeagueTeams } from "./useLeagueTeams";
 import { Flags, PosBadge, fmt } from "./ui";
 
@@ -32,7 +33,7 @@ export default function Waivers({ board, cfg, league, myManager, weeksLeft, keep
   const [pos, setPos] = useState<Pos | "ALL">("ALL");
   const { teams, freeAgents } = useLeagueTeams(board, league, horizon, weeksLeft);
   const me = teams.find((t) => t.id === myManager);
-  const pickups = useMemo(() => (me ? findPickups(me.roster, freeAgents, cfg) : []), [me, freeAgents, cfg]);
+  const pickups = useMemo(() => (me ? findPickups(me.roster, freeAgents, cfg, me.parked) : []), [me, freeAgents, cfg]);
   const shown = pickups.filter((x) => pos === "ALL" || x.add.p.pos === pos);
   if (!me) return null;
 
@@ -67,6 +68,7 @@ export default function Waivers({ board, cfg, league, myManager, weeksLeft, keep
                   <PosBadge pos={p.pos} />
                   <span className="truncate font-semibold text-white">{p.name}</span>
                   <span className="text-[11px] text-slate-500">{p.team}</span>
+                  {p.injury && p.injury !== "Active" && <span className={`rounded px-1 text-[10px] font-bold ${p.injury === "Questionable" ? "bg-amber-500/20 text-amber-300" : "bg-red-500/20 text-red-300"}`} title={[p.injury, p.injuryPart].filter(Boolean).join(": ")}>{statusLabel(p.injury)}</span>}
                   <Flags flags={p.flags.filter((f) => f !== "rookie")} notes={p.notes} />
                   {p.espnOwned != null && <span className="text-[10px] text-slate-500">{p.espnOwned.toFixed(0)}% rostered on ESPN</span>}
                 </div>

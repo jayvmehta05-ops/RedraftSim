@@ -65,23 +65,33 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
   },
   {
     title: "Live Draft",
-    what: "Help during your real draft. Picks disappear from the board as they happen and you get ranked suggestions for your next pick.",
+    what: "Help during your real draft. It tracks who's gone, says when you're up and tells you who to take.",
     how: [
-      "Paste your Sleeper draft ID (the number in the draft room URL) and choose your draft slot.",
-      "Keep the tab open: it refreshes every 5 seconds. Suggestions explain themselves: falling past ADP, fills a starter, positional run.",
-      "ESPN's draft room requires a login and isn't supported yet.",
+      "Sleeper: if your league is added, its draft shows up by itself. Otherwise paste the draft's link. Picks fill in every 5 seconds.",
+      "ESPN, Yahoo or in person: choose how many teams and which pick you have, then tap each player as he's taken. Undo fixes a wrong tap.",
+      "On your turn you get five players with a short reason for each, and the chance he'd still be there at your next pick.",
+      "Try a pretend draft first to see how it works. You can lock your phone or reload without losing your place.",
     ],
   },
   {
     title: "My League: how it's organized",
     what: "Once your league is imported, My League holds every in-season tool, grouped by what you're trying to do. A banner at the top says where you are in the season (for example, days left until your trade deadline) and what to focus on.",
     how: [
-      "This week: Start/Sit (your lineup) and Waivers (pickups).",
+      "Every week: This week (a short list of what to do for your team), Start/Sit (your lineup) and Waivers (pickups).",
       "Your team: Rosters (any team's roster, click a player for trade ideas) and Trades (deal ideas and a trade checker).",
       "Whole league: Power rankings, Playoff odds and the Luck meter.",
-      "The site adapts to the calendar: after your trade deadline, trade ideas switch off and Start/Sit comes first; during the playoffs, values count only the weeks left.",
+      "The site adapts to the calendar: after your trade deadline, trade ideas switch off and lineups come first; during the playoffs, values count only the weeks left.",
       "Rosters refresh from Sleeper or ESPN every 10 minutes while you use My League; press Refresh now after a trade or pickup.",
     ],
+  },
+  {
+    title: "This week",
+    what: "The first screen in season: the few things to do for your team, most important first.",
+    how: [
+      "Who to start over whom, who to pick up when nobody healthy can fill a spot, and which questionable starters to check before kickoff (with the backup to use).",
+      "Tap anything for the details. Make the change on Sleeper or ESPN and the list updates itself.",
+    ],
+    tip: "Teams announce who's out about 90 minutes before kickoff, so look once more on game day.",
   },
   {
     title: "Start/Sit",
@@ -89,6 +99,7 @@ const SECTIONS: { title: string; what: string; how: string[]; tip?: string }[] =
     how: [
       "ESPN leagues use ESPN's own projection for every player in your exact league, kickers and defenses included, so totals match the ESPN app. Other leagues use ESPN's weekly stats scored with your rules. Both add each player's matchup, kickoff time, bye and injury status.",
       "Compares the best lineup with the one you've actually set on Sleeper or ESPN and lists exactly who to start and bench.",
+      "Injuries: anyone out, doubtful, or hurt with no projected points is never put in your lineup. Injury news refreshes every few minutes.",
       "Toss-ups (within 1.5 points) are flagged. Players whose game has started stay locked where they are.",
     ],
   },

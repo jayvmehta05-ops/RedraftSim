@@ -20,8 +20,10 @@ import TeamPicker from "./TeamPicker";
 import PowerRankings from "./PowerRankings";
 import TradeAssistant from "./TradeAssistant";
 import Waivers from "./Waivers";
+import ThisWeek from "./ThisWeek";
+import type { WeekState } from "@/lib/useWeek";
 
-type Section = "team" | "startsit" | "trades" | "waivers" | "power" | "odds" | "luck";
+type Section = "week" | "team" | "startsit" | "trades" | "waivers" | "power" | "odds" | "luck";
 const SHORT: Partial<Record<Section, string>> = { power: "Power", odds: "Playoffs", luck: "Luck" }; // phone labels
 
 
@@ -29,6 +31,8 @@ const SHORT: Partial<Record<Section, string>> = { power: "Power", odds: "Playoff
 export default function LeagueHub(props: {
   board: RankedPlayer[]; cfg: LeagueConfig; league: ImportedLeague | null; myManager: string | null;
   leaguemates: LeaguemateProfile[]; keeper: boolean; onOpenSettings: () => void;
+  /** this week's projections and live injury news */
+  weekState: WeekState;
   /** last NFL week with complete stats (drives the season phase) */
   throughWeek: number;
   onLeagueRefreshed: (l: ImportedLeague) => void; onChooseManager: (id: string | null) => void; onOpenEditor: () => void;
@@ -42,7 +46,7 @@ export default function LeagueHub(props: {
     const fromUrl = readNav().section;
     if (fromUrl) return fromUrl;
     const p = seasonPhase(props.throughWeek, props.league, 0);
-    return p.phase === "preseason" || p.phase === "offseason" ? "team" : "startsit";
+    return p.phase === "preseason" || p.phase === "offseason" ? "team" : "week";
   });
   const [secDir, setSecDir] = useState<-1 | 0 | 1>(0); // slide direction for the next tool's entrance
   const ORDER = LEAGUE_GROUPS.flatMap((g) => g.ids); // left-to-right order, as the picker shows them
@@ -125,6 +129,7 @@ export default function LeagueHub(props: {
   // Waivers and power rankings need rosters (and waivers needs your team); the Trades view walks users through that
   const ready = !!league?.rosters?.some((r) => r.playerIds.length || (r.manualIds ?? []).length);
   const sections: { id: Section; label: string; needsMe: boolean }[] = [
+    { id: "week", label: "This week", needsMe: true },
     { id: "team", label: "Rosters", needsMe: true },
     { id: "startsit", label: "Start/Sit", needsMe: true },
     { id: "trades", label: "Trades", needsMe: true },
@@ -172,8 +177,8 @@ export default function LeagueHub(props: {
         ))}
       </Glide>
       <div key={section} data-swipe-surface className={`${secDir > 0 ? "ff-slide-next" : secDir < 0 ? "ff-slide-prev" : "ff-view"} space-y-4`}>
-      <p className="-mt-1 text-xs text-slate-300 sm:text-sm"><b className="text-white">{LEAGUE_HELP[section].name}:</b> {LEAGUE_HELP[section].what}</p>
-      {league && !offseason && (
+      {section !== "week" && <p className="-mt-1 text-xs text-slate-300 sm:text-sm"><b className="text-white">{LEAGUE_HELP[section].name}:</b> {LEAGUE_HELP[section].what}</p>}
+      {league && !offseason && section !== "week" && (
         <div className="flex items-start gap-3 rounded-xl bg-gradient-to-r from-emerald-500/10 to-transparent px-4 py-3 ring-1 ring-emerald-500/20">
           <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${phase.phase === "playoffs" ? "animate-pulse bg-amber-400" : "bg-emerald-400"}`} aria-hidden />
           <div className="min-w-0 text-xs">
@@ -209,10 +214,14 @@ export default function LeagueHub(props: {
       {!offseason && section === "team" && !blocked && league && myManager && (
         <MyTeam board={props.board} cfg={props.cfg} league={league} myManager={myManager} leaguemates={props.leaguemates}
           weeksLeft={weeksLeft} tradesOpen={phase.tradesOpen} keeper={props.keeper} onGo={setSection} onOpenEditor={props.onOpenEditor} onLeagueEdit={props.onLeagueEdit}
-          week={props.throughWeek + 1} />
+          week={props.throughWeek + 1} weekState={props.weekState} />
+      )}
+      {!offseason && section === "week" && !blocked && league && myManager && (
+        <ThisWeek board={props.board} cfg={props.cfg} league={league} myManager={myManager} weeksLeft={weeksLeft} week={props.weekState}
+          onGo={setSection} onRefresh={() => refresh()} refreshing={refreshing} />
       )}
       {!offseason && section === "startsit" && !blocked && league && myManager && (
-        <StartSit board={props.board} cfg={props.cfg} league={league} myManager={myManager} onRefresh={() => refresh()} refreshing={refreshing} />
+        <StartSit board={props.board} cfg={props.cfg} league={league} myManager={myManager} onRefresh={() => refresh()} refreshing={refreshing} week={props.weekState} />
       )}
       {!offseason && section === "waivers" && !blocked && league && myManager && (
         <Waivers board={props.board} cfg={props.cfg} league={league} myManager={myManager} weeksLeft={weeksLeft} keeper={props.keeper} />

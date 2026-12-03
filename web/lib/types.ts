@@ -206,8 +206,12 @@ export interface ImportedLeague {
     opponents?: (string | null)[];
     /** player ids (same id type as playerIds) the manager has in their starting lineup on the platform right now */
     starters?: string[];
+    /** player ids (same id type as playerIds) parked in an injured-reserve slot: they don't use a bench spot */
+    reserve?: string[];
     /** ESPN only: this week's roster with ESPN's own projections, scored by this exact league (includes K and D/ST) */
-    week?: { w: number; players: { id: string; name: string; pos: string; slot: number; proj: number | null; act: number | null }[] };
+    week?: { w: number; players: { id: string; name: string; pos: string; slot: number; proj: number | null; act: number | null;
+      /** injury status when the roster was read (null = healthy; missing on older imports) */
+      inj?: string | null }[] };
   }[];
   fetchedAt?: string;
   /** league link: `code` opens the shared copy; `key` (only on the sharer's device) lets this device update it */

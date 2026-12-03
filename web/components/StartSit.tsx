@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { boardMaps, resolveRoster } from "@/lib/rosters";
+import { useMemo } from "react";
+import { boardMaps } from "@/lib/rosters";
 import type { ImportedLeague, LeagueConfig, RankedPlayer } from "@/lib/types";
-import { type WeekData, type WeeklyPlayer, planWeek, statusLabel, weeklyValue } from "@/lib/weekly";
+import type { WeekState } from "@/lib/useWeek";
+import { type WeeklyPlayer, statusLabel, teamPlan } from "@/lib/weekly";
 import { PosBadge, fmt, thumb } from "./ui";
 
 function when(kickoff: number | null) {
@@ -17,14 +18,14 @@ function Matchup({ w }: { w: WeeklyPlayer }) {
   return <span>{w.home ? "vs" : "@"} <b className="text-slate-200">{w.opp}</b> <span className="text-slate-500">· {when(w.kickoff)}</span></span>;
 }
 
-function Row({ slot, w, started, locked, tossUp, dim }: {
-  slot: string; w: WeeklyPlayer | null; started?: boolean; locked?: boolean; tossUp?: WeeklyPlayer | null; dim?: boolean;
+function Row({ slot, w, started, locked, tossUp, risky, backup, dim }: {
+  slot: string; w: WeeklyPlayer | null; started?: boolean; locked?: boolean; tossUp?: WeeklyPlayer | null; risky?: boolean; backup?: WeeklyPlayer | null; dim?: boolean;
 }) {
   if (!w) {
     return (
       <div className="flex items-center gap-3 border-b border-slate-800/70 bg-slate-950 px-4 py-2.5 last:border-0">
         <span className="w-12 text-[11px] font-bold text-slate-500">{slot}</span>
-        <span className="text-sm italic text-rose-300">Empty: no one healthy and eligible for this spot</span>
+        <span className="text-sm italic text-rose-300">Empty: no one healthy can play here. Check Waivers.</span>
       </div>
     );
   }
@@ -49,8 +50,13 @@ function Row({ slot, w, started, locked, tossUp, dim }: {
             <span className="sm:hidden"><PosBadge pos={w.p.pos} /></span>
             <span className="min-w-0 truncate"><Matchup w={w} /></span>
           </div>
-          {tossUp && <div className="mt-0.5 text-[11px] text-amber-300">Toss-up with {tossUp.p.name} ({fmt(tossUp.pts)})</div>}
-          {!dim && w.source === "out" && !locked && <div className="mt-0.5 text-[11px] font-semibold text-rose-300">{w.bye ? "On bye" : "Ruled out"} and no one on your bench can fill this spot: check Waivers</div>}
+          {risky && (
+            <div className="mt-0.5 text-[11px] font-semibold text-amber-300">
+              {w.status}{w.part ? ` (${w.part.toLowerCase()})` : ""}: check before kickoff. {backup ? `If he's out, start ${backup.p.name} (${fmt(backup.pts)}).` : "No backup on your bench."}
+            </div>
+          )}
+          {tossUp && !risky && <div className="mt-0.5 text-[11px] text-amber-300">Toss-up with {tossUp.p.name} ({fmt(tossUp.pts)})</div>}
+          {w.source === "out" && !w.bye && !locked && <div className="mt-0.5 text-[11px] font-semibold text-rose-300">Don&apos;t start: {w.outWhy}{w.part ? ` (${w.part.toLowerCase()})` : ""}</div>}
         </div>
       </div>
       <span className="hidden sm:inline"><PosBadge pos={w.p.pos} /></span>
@@ -63,50 +69,18 @@ function Row({ slot, w, started, locked, tossUp, dim }: {
 }
 
 /** This week's best lineup for your team, compared with the lineup you've set on your platform. */
-export default function StartSit({ board, cfg, league, myManager, onRefresh, refreshing }: {
-  board: RankedPlayer[]; cfg: LeagueConfig; league: ImportedLeague; myManager: string; onRefresh: () => void; refreshing: boolean;
+export default function StartSit({ board, cfg, league, myManager, onRefresh, refreshing, week }: {
+  board: RankedPlayer[]; cfg: LeagueConfig; league: ImportedLeague; myManager: string; onRefresh: () => void; refreshing: boolean; week: WeekState;
 }) {
-  const [data, setData] = useState<WeekData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(0);
-  const [reload, setReload] = useState(0);
+  const { data, error, now, reload } = week;
+  const maps = useMemo(() => boardMaps(board), [board]);
+  const plan = useMemo(() => (!data || data.offseason || !now ? null : teamPlan(league, myManager, maps, data, cfg, now)), [data, now, league, myManager, maps, cfg]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/week")
-      .then(async (r) => {
-        const body = await r.json();
-        if (cancelled) return;
-        if (!r.ok) setError(body.error ?? "Weekly projections are unavailable right now.");
-        else { setData(body as WeekData); setError(null); }
-        setNow(Date.now());
-      })
-      .catch(() => { if (!cancelled) setError("Couldn't load this week's projections. Check your connection."); });
-    const tick = setInterval(() => setNow(Date.now()), 60_000);
-    return () => { cancelled = true; clearInterval(tick); };
-  }, [reload]);
-
-  const { byId, byEspn } = useMemo(() => boardMaps(board), [board]);
-  const plan = useMemo(() => {
-    if (!data || data.offseason || !now) return null;
-    const r = league.rosters?.find((x) => x.managerId === myManager);
-    if (!r) return null;
-    // ESPN leagues: use ESPN's own numbers for this exact league, so totals match the ESPN app (kicker and D/ST included)
-    const wk = r.week?.w === data.week ? r.week : null;
-    const exact = wk ? new Map(wk.players.filter((x) => x.proj != null).map((x) => [x.id, x.proj!])) : undefined;
-    const extras = (wk?.players ?? []).filter((x) => (x.pos === "K" || x.pos === "DEF") && x.slot !== 20 && x.slot !== 21);
-    const extraPts = extras.reduce((a, x) => a + (x.proj ?? 0), 0);
-    const roster = resolveRoster(r, byId, byEspn).map((p) => weeklyValue(p, data, cfg, exact));
-    const starters = r.starters ? new Set(r.starters.map((id) => (r.idType === "espn" ? byEspn.get(id) : byId.get(id))?.id).filter((x): x is string => !!x)) : null;
-    const plan = planWeek(roster, starters, cfg, now);
-    return { ...plan, bestTotal: plan.bestTotal + extraPts, currentTotal: plan.currentTotal == null ? null : plan.currentTotal + extraPts, hasStarters: !!r.starters, extras, exact: !!wk };
-  }, [data, now, league, myManager, byId, byEspn, cfg]);
-
-  if (error) {
+  if (error && !data) {
     return (
       <div className="rounded-xl bg-slate-900/60 p-6 text-sm text-slate-400 ring-1 ring-slate-800">
         {error}
-        <button onClick={() => setReload((n) => n + 1)} className="ml-3 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">Try again</button>
+        <button onClick={reload} className="ml-3 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">Try again</button>
       </div>
     );
   }
@@ -114,6 +88,7 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
   if (data.offseason) return <div className="rounded-xl bg-slate-900/60 p-6 text-sm text-slate-400 ring-1 ring-slate-800">There are no regular-season games this week, so there&apos;s nothing to start or sit.</div>;
   if (!plan) return null;
 
+  const dead = plan.sit.filter((w) => w.source === "out"); // in the real lineup but not playing
   const gain = plan.currentTotal != null ? plan.bestTotal - plan.currentTotal : null;
   const updated = data.generatedAt ? Math.max(0, Math.round((now - Date.parse(data.generatedAt)) / 60_000)) : null;
   const platform = league.provider === "espn" ? "ESPN" : league.provider === "sleeper" ? "Sleeper" : null;
@@ -147,10 +122,14 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
               </div>
               <div>
                 <div className="mb-1 text-[10px] font-bold tracking-wide text-rose-300 uppercase">Bench</div>
-                {plan.sit.map((w) => <div key={w.p.id} className="text-sm text-white">{w.p.name} <span className="text-xs text-slate-400">({w.bye ? "bye" : w.source === "out" ? statusLabel(w.status) ?? "out" : fmt(w.pts)})</span></div>)}
+                {plan.sit.map((w) => <div key={w.p.id} className="text-sm text-white">{w.p.name} <span className="text-xs text-slate-400">({w.outWhy ?? fmt(w.pts)})</span></div>)}
               </div>
             </div>
             <p className="mt-3 text-[11px] text-slate-400">Make the change on {platform ?? "your platform"}, then hit Refresh now above to check it here.</p>
+          </div>
+        ) : dead.length ? (
+          <div className="rounded-xl bg-rose-500/10 p-4 text-sm text-rose-100 ring-1 ring-rose-500/30">
+            {dead.map((w) => <div key={w.p.id}><b className="text-white">{w.p.name}</b> is in your lineup but he&apos;s {w.outWhy}. Nobody on your bench can replace him, so check Waivers.</div>)}
           </div>
         ) : (
           <div className="rounded-xl bg-slate-900/60 p-4 text-sm text-emerald-200 ring-1 ring-emerald-500/20">
@@ -169,7 +148,7 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
       <div>
         <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">Best lineup this week</h3>
         <div className="overflow-hidden rounded-xl ring-1 ring-slate-800">
-          {plan.slots.map((s, i) => <Row key={`${s.slot}-${i}`} slot={s.slot} w={s.x} started={plan.hasStarters ? s.started : undefined} locked={s.locked} tossUp={s.tossUp} />)}
+          {plan.slots.map((s, i) => <Row key={`${s.slot}-${i}`} slot={s.slot} w={s.x} started={plan.hasStarters ? s.started : undefined} locked={s.locked} tossUp={s.tossUp} risky={s.risky} backup={s.backup} />)}
           {plan.extras.map((x) => (
             <div key={x.id} className="flex items-center gap-3 border-b border-slate-800/70 bg-slate-950 px-4 py-2.5 last:border-0">
               <span className="w-12 text-[11px] font-bold text-slate-400">{x.pos === "DEF" ? "D/ST" : "K"}</span>
@@ -189,7 +168,7 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
       )}
       <p className="text-[11px] text-slate-500">
         Projections are ESPN&apos;s for this week, scored with your league&apos;s settings; they already account for the matchup. Players without an ESPN
-        weekly projection use their rest-of-season average (&quot;est.&quot;). Players on bye or ruled out score 0. Players whose game has started are locked
+        weekly projection use their rest-of-season average (&quot;est.&quot;), but only if they&apos;re healthy. Anyone out, doubtful, or hurt with no projected points is never put in your lineup. Players whose game has started are locked
         where they are. {plan.extras.length ? "Your set kicker and defense are counted in both totals." : "Kickers and defenses aren't included."} Toss-ups are within 1.5 points: go with your gut or the latest news.
       </p>
     </section>

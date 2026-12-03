@@ -30,11 +30,13 @@ function bidFor(gainPct: number): Pickup["bid"] {
 }
 
 /** Free agents ranked by how much they improve *your* best lineup, with the best player to drop. */
-export function findPickups(mine: Valued[], freeAgents: Valued[], cfg: LeagueConfig, limit = skillRosterLimit(cfg)): Pickup[] {
+export function findPickups(mine: Valued[], freeAgents: Valued[], cfg: LeagueConfig, parked: Set<string> = new Set(), limit = skillRosterLimit(cfg)): Pickup[] {
+  // Players in an IR slot don't use a bench spot, so dropping one wouldn't make room
+
   const before = lineupValue(mine, cfg);
   const starterIds = new Set(before.starters.map((x) => x.p.id));
-  const dropCands = [...mine].filter((x) => !starterIds.has(x.p.id)).sort((a, b) => a.v - b.v).slice(0, 4);
-  const needsDrop = mine.length >= limit;
+  const dropCands = [...mine].filter((x) => !starterIds.has(x.p.id) && !parked.has(x.p.id)).sort((a, b) => a.v - b.v).slice(0, 4);
+  const needsDrop = mine.filter((x) => !parked.has(x.p.id)).length >= limit;
   const out: Pickup[] = [];
   for (const fa of [...freeAgents].sort((a, b) => b.v - a.v).slice(0, 80)) {
     let best: { drop: Valued | null; total: number; starters: Valued[] } | null = null;
