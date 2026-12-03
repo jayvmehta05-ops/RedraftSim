@@ -102,6 +102,14 @@ export interface Scoring {
   rec_2pt: number;
   fum_lost: number;
   te_premium: number;
+  /** less common rules, used when a league has them */
+  rec_rb?: number;    // extra points per RB catch
+  rec_wr?: number;    // extra points per WR catch
+  pass_cmp?: number;
+  pass_inc?: number;
+  pass_att?: number;
+  rush_att?: number;
+  target?: number;
 }
 
 export interface LeagueConfig {
@@ -198,8 +206,12 @@ export interface ImportedLeague {
     opponents?: (string | null)[];
     /** player ids (same id type as playerIds) the manager has in their starting lineup on the platform right now */
     starters?: string[];
+    /** ESPN only: this week's roster with ESPN's own projections, scored by this exact league (includes K and D/ST) */
+    week?: { w: number; players: { id: string; name: string; pos: string; slot: number; proj: number | null; act: number | null }[] };
   }[];
   fetchedAt?: string;
+  /** league link: `code` opens the shared copy; `key` (only on the sharer's device) lets this device update it */
+  share?: { code: string; key?: string };
   /** League rules the user sets by hand (kept across refreshes) */
   rules?: {
     /** the league allows 1-week (loan) trades: players swap for one week, then go back */

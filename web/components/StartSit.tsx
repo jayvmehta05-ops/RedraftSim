@@ -91,9 +91,15 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
     if (!data || data.offseason || !now) return null;
     const r = league.rosters?.find((x) => x.managerId === myManager);
     if (!r) return null;
-    const roster = resolveRoster(r, byId, byEspn).map((p) => weeklyValue(p, data, cfg));
+    // ESPN leagues: use ESPN's own numbers for this exact league, so totals match the ESPN app (kicker and D/ST included)
+    const wk = r.week?.w === data.week ? r.week : null;
+    const exact = wk ? new Map(wk.players.filter((x) => x.proj != null).map((x) => [x.id, x.proj!])) : undefined;
+    const extras = (wk?.players ?? []).filter((x) => (x.pos === "K" || x.pos === "DEF") && x.slot !== 20 && x.slot !== 21);
+    const extraPts = extras.reduce((a, x) => a + (x.proj ?? 0), 0);
+    const roster = resolveRoster(r, byId, byEspn).map((p) => weeklyValue(p, data, cfg, exact));
     const starters = r.starters ? new Set(r.starters.map((id) => (r.idType === "espn" ? byEspn.get(id) : byId.get(id))?.id).filter((x): x is string => !!x)) : null;
-    return { ...planWeek(roster, starters, cfg, now), hasStarters: !!r.starters };
+    const plan = planWeek(roster, starters, cfg, now);
+    return { ...plan, bestTotal: plan.bestTotal + extraPts, currentTotal: plan.currentTotal == null ? null : plan.currentTotal + extraPts, hasStarters: !!r.starters, extras, exact: !!wk };
   }, [data, now, league, myManager, byId, byEspn, cfg]);
 
   if (error) {
@@ -119,7 +125,7 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
         <div>
           <div className="text-sm font-semibold text-white">Start/Sit · Week {data.week}</div>
           <div className="text-[11px] text-slate-500">
-            ESPN weekly projections scored with your league&apos;s rules{updated != null ? ` · updated ${updated < 1 ? "just now" : `${updated} min ago`}` : ""}
+            {plan.exact ? "ESPN's own projections for your exact league" : "ESPN weekly projections scored with your league's rules"}{updated != null ? ` · updated ${updated < 1 ? "just now" : `${updated} min ago`}` : ""}
           </div>
         </div>
         <div className="ml-auto text-right">
@@ -164,6 +170,13 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
         <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">Best lineup this week</h3>
         <div className="overflow-hidden rounded-xl ring-1 ring-slate-800">
           {plan.slots.map((s, i) => <Row key={`${s.slot}-${i}`} slot={s.slot} w={s.x} started={plan.hasStarters ? s.started : undefined} locked={s.locked} tossUp={s.tossUp} />)}
+          {plan.extras.map((x) => (
+            <div key={x.id} className="flex items-center gap-3 border-b border-slate-800/70 bg-slate-950 px-4 py-2.5 last:border-0">
+              <span className="w-12 text-[11px] font-bold text-slate-400">{x.pos === "DEF" ? "D/ST" : "K"}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold text-white">{x.name} <span className="text-[10px] font-semibold text-emerald-400">✓ set</span></span>
+              <div className="w-16 text-right"><div className="text-base font-bold tabular-nums text-white">{fmt(x.proj)}</div><div className="text-[10px] text-slate-500">proj. pts</div></div>
+            </div>
+          ))}
         </div>
       </div>
       {plan.bench.length > 0 && (
@@ -177,7 +190,7 @@ export default function StartSit({ board, cfg, league, myManager, onRefresh, ref
       <p className="text-[11px] text-slate-500">
         Projections are ESPN&apos;s for this week, scored with your league&apos;s settings; they already account for the matchup. Players without an ESPN
         weekly projection use their rest-of-season average (&quot;est.&quot;). Players on bye or ruled out score 0. Players whose game has started are locked
-        where they are. Kickers and defenses aren&apos;t included. Toss-ups are within 1.5 points: go with your gut or the latest news.
+        where they are. {plan.extras.length ? "Your set kicker and defense are counted in both totals." : "Kickers and defenses aren't included."} Toss-ups are within 1.5 points: go with your gut or the latest news.
       </p>
     </section>
   );

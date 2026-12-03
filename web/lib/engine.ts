@@ -30,7 +30,7 @@ export function sameToggles(a: Toggles, b: Toggles) {
 }
 
 export function pointsPerGame(s: StatLine, pos: Pos, sc: Scoring): number {
-  const recPts = sc.rec + (pos === "TE" ? sc.te_premium : 0);
+  const recPts = sc.rec + (pos === "TE" ? sc.te_premium : pos === "RB" ? sc.rec_rb ?? 0 : pos === "WR" ? sc.rec_wr ?? 0 : 0);
   return (
     s.pass_yds * sc.pass_yd +
     s.pass_td * sc.pass_td +
@@ -43,7 +43,12 @@ export function pointsPerGame(s: StatLine, pos: Pos, sc: Scoring): number {
     s.rec_yds * sc.rec_yd +
     s.rec_td * sc.rec_td +
     s.rec_2pt * sc.rec_2pt +
-    s.fum_lost * sc.fum_lost
+    s.fum_lost * sc.fum_lost +
+    s.pass_cmp * (sc.pass_cmp ?? 0) +
+    (s.pass_att - s.pass_cmp) * (sc.pass_inc ?? 0) +
+    s.pass_att * (sc.pass_att ?? 0) +
+    s.rush_att * (sc.rush_att ?? 0) +
+    s.targets * (sc.target ?? 0)
   );
 }
 

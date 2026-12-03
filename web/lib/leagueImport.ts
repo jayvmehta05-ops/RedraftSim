@@ -70,12 +70,12 @@ const SLEEPER_SCORING: Record<string, keyof Scoring> = {
   pass_yd: "pass_yd", pass_td: "pass_td", pass_int: "pass_int", pass_2pt: "pass_2pt",
   rush_yd: "rush_yd", rush_td: "rush_td", rush_2pt: "rush_2pt", rec: "rec", rec_yd: "rec_yd",
   rec_td: "rec_td", rec_2pt: "rec_2pt", fum_lost: "fum_lost", bonus_rec_te: "te_premium",
+  bonus_rec_rb: "rec_rb", bonus_rec_wr: "rec_wr", pass_cmp: "pass_cmp", pass_inc: "pass_inc", pass_att: "pass_att", rush_att: "rush_att",
 };
 // Offensive rules we know about but don't model (only reported when non-zero).
 const SLEEPER_UNMODELED: Record<string, string> = {
   pass_fd: "passing first downs", rush_fd: "rushing first downs", rec_fd: "receiving first downs",
-  pass_cmp: "completions", pass_inc: "incompletions", pass_att: "pass attempts", rush_att: "rush attempts",
-  fum: "fumbles (not lost)", bonus_rec_rb: "RB reception bonus", bonus_rec_wr: "WR reception bonus",
+  fum: "fumbles (not lost)",
   bonus_pass_yd_300: "300+ passing yard bonus", bonus_pass_yd_400: "400+ passing yard bonus",
   bonus_rush_yd_100: "100+ rushing yard bonus", bonus_rush_yd_200: "200+ rushing yard bonus",
   bonus_rec_yd_100: "100+ receiving yard bonus", bonus_rec_yd_200: "200+ receiving yard bonus",
@@ -218,6 +218,8 @@ async function importSleeper(id: string): Promise<ImportedLeague> {
 
 // ------------------------------------------------------------------ ESPN
 interface EspnLeague {
+  /** the NFL week ESPN is on */
+  scoringPeriodId?: number;
   settings?: {
     name: string; size: number;
     rosterSettings: { lineupSlotCounts: Record<string, number> };
@@ -228,7 +230,13 @@ interface EspnLeague {
   };
   teams?: {
     id: number; name?: string; location?: string; nickname?: string; owners?: string[];
-    roster?: { entries?: { playerId: number; lineupSlotId?: number }[] };
+    roster?: { entries?: {
+      playerId: number; lineupSlotId?: number;
+      playerPoolEntry?: { player?: {
+        fullName?: string; defaultPositionId?: number;
+        stats?: { scoringPeriodId: number; statSourceId: number; statSplitTypeId: number; appliedTotal?: number }[];
+      } };
+    }[] };
     record?: { overall?: { wins?: number; losses?: number; ties?: number; pointsFor?: number } };
     transactionCounter?: { acquisitionBudgetSpent?: number };
   }[];
@@ -248,6 +256,20 @@ const ESPN_SLOTS: Record<string, keyof ReturnType<typeof emptyRoster> | null> = 
 const ESPN_SCORING: Record<number, keyof Scoring> = {
   3: "pass_yd", 4: "pass_td", 20: "pass_int", 19: "pass_2pt", 24: "rush_yd", 25: "rush_td", 26: "rush_2pt",
   53: "rec", 42: "rec_yd", 43: "rec_td", 44: "rec_2pt", 72: "fum_lost",
+  0: "pass_att", 1: "pass_cmp", 2: "pass_inc", 23: "rush_att", 58: "target",
+};
+/** "X points every N yards / catches" rules: stat id -> the per-unit field and N */
+const ESPN_EVERY: Record<number, [keyof Scoring, number]> = {
+  5: ["pass_yd", 5], 6: ["pass_yd", 10], 7: ["pass_yd", 20], 8: ["pass_yd", 25], 9: ["pass_yd", 50], 10: ["pass_yd", 100],
+  11: ["pass_cmp", 5], 12: ["pass_cmp", 10], 13: ["pass_inc", 5], 14: ["pass_inc", 10],
+  27: ["rush_yd", 5], 28: ["rush_yd", 10], 29: ["rush_yd", 20], 30: ["rush_yd", 25], 31: ["rush_yd", 50], 32: ["rush_yd", 100],
+  33: ["rush_att", 5], 34: ["rush_att", 10],
+  47: ["rec_yd", 5], 48: ["rec_yd", 10], 49: ["rec_yd", 20], 50: ["rec_yd", 25], 51: ["rec_yd", 50], 52: ["rec_yd", 100],
+  54: ["rec", 5], 55: ["rec", 10],
+};
+const ZERO_SCORING: Scoring = {
+  pass_yd: 0, pass_td: 0, pass_int: 0, pass_2pt: 0, rush_yd: 0, rush_td: 0, rush_2pt: 0,
+  rec: 0, rec_yd: 0, rec_td: 0, rec_2pt: 0, fum_lost: 0, te_premium: 0,
 };
 const ESPN_POS: Record<number, string> = { 1: "QB", 2: "RB", 3: "WR", 4: "TE", 5: "K", 16: "DEF" };
 
@@ -262,6 +284,20 @@ function espnSchedule(s: NonNullable<EspnLeague["settings"]>): ImportedLeague["s
     tradeDeadlineAt: deadline && deadline > 0 ? deadline : null,
     playoffTeams: s.scheduleSettings?.playoffTeamCount || 4,
   };
+}
+
+/** This week's roster as ESPN shows it: projections and points already scored with the league's exact rules. */
+function espnWeek(t: NonNullable<EspnLeague["teams"]>[number], w: number | undefined) {
+  if (!w) return undefined;
+  const players = (t.roster?.entries ?? []).map((e) => {
+    const p = e.playerPoolEntry?.player;
+    const pts = (source: number) => {
+      const v = p?.stats?.find((x) => x.scoringPeriodId === w && x.statSourceId === source && x.statSplitTypeId === 1)?.appliedTotal;
+      return v == null ? null : Math.round(v * 100) / 100;
+    };
+    return { id: String(e.playerId), name: p?.fullName ?? "", pos: ESPN_POS[p?.defaultPositionId ?? 0] ?? "", slot: e.lineupSlotId ?? 20, proj: pts(1), act: pts(0) };
+  });
+  return players.some((p) => p.proj != null) ? { w, players } : undefined;
 }
 
 async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<ImportedLeague> {
@@ -289,15 +325,23 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
     if (key) roster[key] += n;
     if (slot === "3" || slot === "5") notes.push("RB/WR or WR/TE flex treated as a regular RB/WR/TE FLEX");
   }
-  const scoring: Scoring = { ...BASE_SCORING, te_premium: 0 };
+  // ESPN only lists the rules a league uses: anything missing is worth 0 (a standard league simply has no "reception" item)
+  const items = s.scoringSettings?.scoringItems ?? [];
+  const scoring: Scoring = items.length ? { ...ZERO_SCORING } : { ...BASE_SCORING, te_premium: 0 };
   let unmodeled = 0;
-  for (const item of s.scoringSettings?.scoringItems ?? []) {
+  for (const item of items) {
     const field = ESPN_SCORING[item.statId];
+    const every = ESPN_EVERY[item.statId];
     if (field) {
-      scoring[field] = item.points;
-      if (item.statId === 53 && item.pointsOverrides?.["6"] != null) {
-        scoring.te_premium = item.pointsOverrides["6"] - item.points;
+      scoring[field] = (scoring[field] ?? 0) + item.points;
+      if (item.statId === 53) {
+        const o = item.pointsOverrides ?? {}; // per-position catches, keyed by lineup slot (2 RB, 4 WR, 6 TE)
+        if (o["6"] != null) scoring.te_premium = o["6"] - item.points;
+        if (o["2"] != null) scoring.rec_rb = o["2"] - item.points;
+        if (o["4"] != null) scoring.rec_wr = o["4"] - item.points;
       }
+    } else if (every) {
+      scoring[every[0]] = (scoring[every[0]] ?? 0) + item.points / every[1];
     } else if (item.points && !(item.pointsOverrides && "16" in item.pointsOverrides)) {
       unmodeled += 1;
     }
@@ -347,6 +391,7 @@ async function importEspn(id: string, season: number, auth?: EspnAuth): Promise<
       // lineup slot 20 = bench, 21 = IR; everything else is a starting slot
       starters: (t.roster?.entries ?? []).filter((e) => e.lineupSlotId != null && e.lineupSlotId !== 20 && e.lineupSlotId !== 21).map((e) => String(e.playerId)),
       ...weekly.get(String(t.id)),
+      week: espnWeek(t, lg.scoringPeriodId),
       record: {
         wins: t.record?.overall?.wins ?? 0, losses: t.record?.overall?.losses ?? 0, ties: t.record?.overall?.ties ?? 0,
         pointsFor: t.record?.overall?.pointsFor ?? 0,

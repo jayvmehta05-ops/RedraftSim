@@ -42,7 +42,8 @@ export function statusLabel(s: string | null): string | null {
   return map[s] ?? s;
 }
 
-export function weeklyValue(p: RankedPlayer, week: WeekData, cfg: LeagueConfig): WeeklyPlayer {
+/** `exact`: ESPN's own projection for this player in this exact league (keyed by ESPN id), when we have it. */
+export function weeklyValue(p: RankedPlayer, week: WeekData, cfg: LeagueConfig, exact?: Map<string, number>): WeeklyPlayer {
   const e = p.espnId ? week.players[String(p.espnId)] : undefined;
   const team = e?.team || p.team;
   const m = week.teams[team];
@@ -50,6 +51,8 @@ export function weeklyValue(p: RankedPlayer, week: WeekData, cfg: LeagueConfig):
   const base = { p, opp: m?.opp ?? null, home: !!m?.home, kickoff: m?.kickoff ?? null, bye: !!m?.bye, status };
   if (!m || m.bye || !m.opp) return { ...base, pts: 0, source: "out" };
   if (status && OUT.has(status)) return { ...base, pts: 0, source: "out" };
+  const own = p.espnId ? exact?.get(String(p.espnId)) : undefined;
+  if (own != null) return { ...base, pts: Math.max(0, own), source: "espn" };
   if (e?.proj) {
     const line = Object.fromEntries(STAT_KEYS.map((k, i) => [k, e.proj![i] ?? 0])) as StatLine;
     return { ...base, pts: Math.max(0, pointsPerGame(line, p.pos, cfg.scoring)), source: "espn" };
