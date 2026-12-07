@@ -27,7 +27,7 @@ type Mode = "trade" | "week" | "shop";
 type TradeEval = BaseTrade & { partnerName?: string };
 
 /** Rest-of-season points per game: ESPN's projection when available, else this season's average. */
-const rosPpg = (p: RankedPlayer) => p.cur.espnRosPpg ?? (p.g26 > 0 ? p.cur.ppg26 : null);
+const rosPpg = (p: RankedPlayer) => p.cur.rosPpg;
 
 function PlayerRow({ slot, x, dim, selected, onClick, rosRank, keeper, locked, live, loanTag, platformTag }: {
   slot?: string; x: Valued | null; dim?: boolean; selected?: boolean; onClick?: () => void; rosRank?: number; keeper?: boolean; locked?: boolean;
@@ -327,7 +327,7 @@ export default function MyTeam({ board, cfg, league, myManager, leaguemates, wee
       {x && selected === x.p.id && (
         <PlayerActions key={`${viewing.id}-${x.p.id}`} cfg={cfg} player={x.p}
           loanControls={league.rules?.weekTrades && myManager ? <LoanControls player={x.p} holderId={viewing.id} myManager={myManager} league={league} week={week} onLeagueEdit={onLeagueEdit} /> : undefined}
-          onRate={(t, r) => { onLeagueEdit(applyTradeRating(league, t, r)); reportTradeRating(t, r, league.provider); }}
+          onRate={(t, r) => { onLeagueEdit(applyTradeRating(league, t, r)); reportTradeRating(t, r, league.provider, league.fetchedAt); }}
           onReport={(t) => setReportFor(t)} owner={viewing} isMine={isMine}
           weekTrades={!!league.rules?.weekTrades} weeksLeft={weeksLeft} onOpenEditor={onOpenEditor}
           isLocked={locked.has(x.p.id)} onToggleLock={() => onLeagueEdit(toggleLock(league, x.p.id))} tradesOpen={tradesOpen}

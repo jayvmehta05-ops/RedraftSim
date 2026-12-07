@@ -676,6 +676,29 @@ def clean_json(o):
     return o
 
 
+# From this week on, the last few games say something the season average doesn't (a role change, a new
+# starter). Backtest on 2021-25: blending the last 4 games in at 30% cut rest-of-season error after week 12,
+# most for slumping players, but made it slightly worse at week 8.
+RECENT_FROM_WEEK = 10
+
+
+def recent_lines(con, season: int, week: int) -> dict[str, dict]:
+    """Average stat line over each player's last 4 games (at least 3 played), or nothing before RECENT_FROM_WEEK."""
+    if week < RECENT_FROM_WEEK:
+        return {}
+    cols = list(STAT_COMPONENTS)
+    df = pd.read_sql_query(
+        f"SELECT player_id, week, {','.join(cols)} FROM weekly_stats WHERE season = ? AND player_id IS NOT NULL",
+        con, params=(season,))
+    df[cols] = df[cols].fillna(0.0)
+    out = {}
+    for pid, g in df.sort_values("week").groupby("player_id"):
+        last = g.tail(4)
+        if len(last) >= 3 and last["week"].iloc[0] >= week - 6:  # recent games, not 4 scattered over the season
+            out[str(pid)] = {c: round(float(last[c].mean()), 3) for c in cols}
+    return out
+
+
 def export(con, board: pd.DataFrame, rl: dict, cfg: dict, season: int, week: int) -> None:
     espn_id_of = dict(con.execute("SELECT player_id, espn_id FROM espn_players WHERE player_id IS NOT NULL").fetchall())
     # Publication switches: turn these off before charging money. NFL headshots are copyrighted, and
@@ -693,6 +716,7 @@ def export(con, board: pd.DataFrame, rl: dict, cfg: dict, season: int, week: int
             return None
         return int(round(prev.at[pid, col] - cur_val))  # positive = moved up the board
 
+    recent_form = recent_lines(con, season, week)
     players = []
     for r in pool.itertuples():
         players.append({
@@ -708,6 +732,7 @@ def export(con, board: pd.DataFrame, rl: dict, cfg: dict, season: int, week: int
             "espnId": espn_id_of.get(r.player_id),
             "espnAdp": None if pd.isna(r.espn_adp) or not pub["show_espn_fields"] else round(float(r.espn_adp), 1),
             "espnOwned": None if pd.isna(r.espn_owned) or not pub["show_espn_fields"] else round(float(r.espn_owned), 1),
+            "r4": recent_form.get(str(r.player_id)),
             "espnRos": r.espn_ros if isinstance(r.espn_ros, dict) and pub["show_espn_fields"] else None,
             "adpOverride": r.adp_override,
             "baseAdp": None if pd.isna(r.base_adp) else round(float(r.base_adp), 2),

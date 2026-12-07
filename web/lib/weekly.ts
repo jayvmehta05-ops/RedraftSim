@@ -98,7 +98,7 @@ export function weeklyValue(p: RankedPlayer, week: WeekData, cfg: LeagueConfig, 
   const pts = exact != null && (own!.newer || !flipped) ? Math.max(0, exact) : live;
   if (status && (pts == null || pts < 0.5)) return { ...out("hurt and projected for 0 points"), status: "Doubtful" }; // same label as the rest of the app
   if (pts != null) return { ...base, pts, source: "espn" };
-  const ros = p.cur.espnRosPpg ?? (p.g26 > 0 ? p.cur.ppg26 : 0);
+  const ros = p.cur.rosPpg ?? 0;
   return { ...base, pts: Math.max(0, ros), source: "estimate" };
 }
 
@@ -118,7 +118,7 @@ export function withLiveInjuries(board: RankedPlayer[], week: WeekData): RankedP
     // On IR and ESPN projects nothing in any remaining week: his season is over, whatever he averaged before
     const done = espnRos && p.cur.espnRosPpg == null && severity(injury) >= 3;
     if (injury === p.injury && !done) return p;
-    return { ...p, injury, injuryPart: injury ? e?.part ?? p.injuryPart : null, cur: done ? { ...p.cur, espnRosPpg: 0 } : p.cur };
+    return { ...p, injury, injuryPart: injury ? e?.part ?? p.injuryPart : null, cur: done ? { ...p.cur, espnRosPpg: 0, rosPpg: 0 } : p.cur };
   });
 }
 

@@ -232,7 +232,7 @@ export default function TradeAssistant({ board, cfg, league, myManager, leaguema
   const rate = (t: TradeEval, r: Rating) => {
     if (!league) return;
     onLeagueEdit(applyTradeRating(league, t, r));
-    reportTradeRating(t, r, league.provider);
+    reportTradeRating(t, r, league.provider, league.fetchedAt);
     setRated(r.vote === "up" ? "Thanks for the rating." : "Thanks. Suggestions below are updated for your rating.");
   };
 

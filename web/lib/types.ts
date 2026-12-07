@@ -43,6 +43,8 @@ export interface RawPlayer {
   espnAdp: number | null;
   espnOwned: number | null;
   espnRos: StatLine | null;
+  /** average line over the last 4 games, late in the season only (scripts/project_2027.py recent_lines) */
+  r4?: StatLine | null;
   // outputs under the default league settings
   rank: number;
   posRank: number;
@@ -157,6 +159,11 @@ export interface RankedPlayer extends RawPlayer {
     settingsDelta: number;
     /** ESPN rest-of-season projection scored with the active settings */
     espnRosPpg: number | null;
+    /** last-4-games points per game (late season), active settings */
+    recentPpg: number | null;
+    /** rest-of-season points per game every in-season tool uses: ESPN's projection (or this season blended with
+     *  our projection), with recent form mixed in late in the season */
+    rosPpg: number | null;
   };
 }
 

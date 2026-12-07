@@ -29,10 +29,7 @@ export const isHealthy = (p: RankedPlayer) => !UNAVAILABLE.has(p.injury ?? "");
 export function playerValue(p: RankedPlayer, horizon: Horizon, weeksLeft: number): number {
   const next = Math.max(0, p.cur.points);
   if (horizon === "next") return next;
-  // Without ESPN's rest-of-season projection, blend this season's average with our projection, trusting the
-  // season more as games pile up (early in the year a hot or cold start is mostly noise)
-  const seasonWeight = p.g26 > 0 ? Math.min(0.75, p.g26 / (p.g26 + 4)) : 0;
-  const rosPpg = p.cur.espnRosPpg ?? (p.g26 > 0 ? seasonWeight * p.cur.ppg26 + (1 - seasonWeight) * p.cur.ppg : 0);
+  const rosPpg = p.cur.rosPpg ?? 0; // ESPN's projection or this season, plus recent form late in the year (engine.ts)
   if (horizon === "week") {
     // One week (1-week / loan trades): only this week's health matters
     const status = p.injury ?? "";

@@ -87,7 +87,7 @@ type Check = (c: ReportContext, out: Finding[], missing: string[]) => void;
 
 const names = (ps: RankedPlayer[]) => ps.map((p) => p.name).join(" + ");
 const short = (p: RankedPlayer) => p.name.split(" ").slice(-1)[0];
-const rosPpg = (p: RankedPlayer) => p.cur.espnRosPpg ?? (p.g26 > 0 ? p.cur.ppg26 : null);
+const rosPpg = (p: RankedPlayer) => p.cur.rosPpg;
 /** Share of a player's fantasy points this season that came from touchdowns (per game). */
 function tdShare(p: RankedPlayer): number | null {
   if (!(p.g26 >= 3) || !(p.cur.ppg26 > 0)) return null;

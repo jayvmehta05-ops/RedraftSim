@@ -108,6 +108,19 @@ export function assignTiers(vorps: number[], factor = 2.5, minSize = 5, maxSize 
   return tiers;
 }
 
+/** Recent form's share of the rest-of-season number, when the board carries it (late season; see recent_lines). */
+const RECENT_WEIGHT = 0.3;
+
+function restOfSeason(p: RawPlayer, ppg26: number, ppg: number, sc: LeagueConfig["scoring"]) {
+  const espnRosPpg = p.espnRos ? pointsPerGame(p.espnRos, p.pos, sc) : null;
+  const recentPpg = p.r4 ? pointsPerGame(p.r4, p.pos, sc) : null;
+  // Without ESPN's projection, trust this season more as games pile up (early on a hot start is mostly noise)
+  const seasonWeight = p.g26 > 0 ? Math.min(0.75, p.g26 / (p.g26 + 4)) : 0;
+  const base = espnRosPpg ?? (p.g26 > 0 ? seasonWeight * ppg26 + (1 - seasonWeight) * ppg : null);
+  const rosPpg = base == null ? null : recentPpg == null ? base : (1 - RECENT_WEIGHT) * base + RECENT_WEIGHT * recentPpg;
+  return { espnRosPpg, recentPpg, rosPpg };
+}
+
 export function computeBoard(players: RawPlayer[], cfg: LeagueConfig): { board: RankedPlayer[]; replacement: Replacement } {
   const sc = cfg.scoring;
   const rows = players.map((p) => {
@@ -148,7 +161,7 @@ export function computeBoard(players: RawPlayer[], cfg: LeagueConfig): { board: 
       points: r.points,
       vorp: r.vorp,
       settingsDelta: r.p.rank - r.rank,
-      espnRosPpg: r.p.espnRos ? pointsPerGame(r.p.espnRos, r.p.pos, sc) : null,
+      ...restOfSeason(r.p, r.ppg26, r.ppg, sc),
     },
   }));
   return { board, replacement };

@@ -98,7 +98,7 @@ export default function TradeReportSheet({ ctx, onClose }: { ctx: Omit<ReportCon
                 </tbody>
               </table>
             </div>
-            <p className="mt-1 text-[10px] text-slate-500">ROS pts = projected points for the rest of the season (ESPN&apos;s projection when available, else this season&apos;s average, adjusted for injuries). PPG = this season. Last 3 = average of the last 3 games with your scoring{form ? ` (through week ${form.throughWeek})` : ""}: green = hot, red = cold.</p>
+            <p className="mt-1 text-[10px] text-slate-500">ROS pts = projected points for the rest of the season (ESPN&apos;s projection when available, else this season&apos;s average; late in the season the last 4 games count for 30%; adjusted for injuries). PPG = this season. Last 3 = average of the last 3 games with your scoring{form ? ` (through week ${form.throughWeek})` : ""}: green = hot, red = cold.</p>
           </div>
 
           {/* 3. Lineup before vs after */}

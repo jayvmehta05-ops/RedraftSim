@@ -16,7 +16,9 @@ export function applyTradeRating(league: ImportedLeague, t: TradeEval, r: Rating
 
 /** Also send the rating to the site's feedback channel so the defaults improve for everyone. Players only:
  *  leaguemates' names and the league's name are never included. */
-export function reportTradeRating(t: TradeEval, r: Rating, provider: string) {
+/** `fetchedAt`: when the league's rosters were last read (a trade built on stale rosters can include players who moved). */
+export function reportTradeRating(t: TradeEval, r: Rating, provider: string, fetchedAt?: string) {
+  const age = fetchedAt ? Math.round((Date.now() - Date.parse(fetchedAt)) / 60_000) : null;
   const reason = REASONS.find((x) => x.id === r.reason)?.label;
   sendFeedback({
     kind: "trade_rating",
@@ -31,6 +33,7 @@ export function reportTradeRating(t: TradeEval, r: Rating, provider: string) {
       accept: `${Math.round(t.accept * 100)}%`,
       thin: t.warnings.length ? "yes" : "no",
       league: provider,
+      rosters: age == null ? "unknown" : age < 90 ? `${age} min old` : `${Math.round(age / 60)} h old`,
     },
   }).catch(() => {});
 }
