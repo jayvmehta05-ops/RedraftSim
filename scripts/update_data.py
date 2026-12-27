@@ -177,6 +177,35 @@ ESPN_STAT_IDS = {
 }
 
 
+def adp_is_flat(con, day: str) -> bool:
+    """True when a pull's ADP is a placeholder: the 100 most-rostered players normally have ~100 different
+    values, but late in the season ESPN resets everyone to 170."""
+    top = [r[0] for r in con.execute(
+        "SELECT adp FROM espn_market_history WHERE fetch_date = ? ORDER BY pct_owned DESC LIMIT 100", (day,))]
+    return len({round(x, 1) for x in top if x is not None}) < 30
+
+
+def repair_espn_adp(con, season: int) -> str:
+    """If the latest pull's ADP is a placeholder, use each player's ADP from this season's last real pull.
+
+    Trade values lean on ADP, so a flat one makes stars look like bench players. espn_market_history keeps
+    the raw values. Players with no real ADP this season get none, and the site falls back to our own ADP.
+    """
+    days = [r[0] for r in con.execute(
+        "SELECT DISTINCT fetch_date FROM espn_market_history WHERE fetch_date >= ? ORDER BY fetch_date DESC",
+        (f"{season}-06-01",))]
+    if not days or not adp_is_flat(con, days[0]):
+        return "espn_adp=live"
+    good = next((d for d in days[1:] if not adp_is_flat(con, d)), None)
+    con.execute("UPDATE espn_players SET adp = (SELECT h.adp FROM espn_market_history h "
+                "WHERE h.espn_id = espn_players.espn_id AND h.fetch_date = ?)", (good,))
+    msg = f"ESPN draft positions are placeholders; {f'using the ones from {good}' if good else 'none usable this season'}"
+    log(f"WARN {msg}")
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(f"::warning::{msg}")  # shows on the workflow run's summary page
+    return f"espn_adp={good or 'none'}"
+
+
 def fetch_espn(con, season: int, players: pd.DataFrame, espn_to_sleeper: dict, now: str) -> str:
     """ESPN ADP, roster %, injury status and weekly projections. Never fails the run.
 
@@ -231,10 +260,11 @@ def fetch_espn(con, season: int, players: pd.DataFrame, espn_to_sleeper: dict, n
     con.executemany(f"INSERT OR REPLACE INTO espn_weekly_proj VALUES ({','.join('?' * (5 + len(STAT_COMPONENTS)))})",
                     wrows)
     con.executemany("INSERT OR REPLACE INTO espn_market_history VALUES (?,?,?,?,?,?)", hrows)
+    adp_note = repair_espn_adp(con, season)
     mapped = sum(1 for r in prow if r[1])
     log(f"ESPN: {len(prow)} players ({mapped} mapped to Sleeper), {sum(1 for r in prow if r[4])} with ADP, "
         f"{len(wrows)} weekly projection rows")
-    return f"espn_players={len(prow)}; espn_mapped={mapped}"
+    return f"espn_players={len(prow)}; espn_mapped={mapped}; {adp_note}"
 
 
 # --------------------------------------------------------------------------- rookies
