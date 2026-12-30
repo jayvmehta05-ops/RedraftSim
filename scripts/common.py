@@ -9,6 +9,8 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config" / "league_settings.json"
 DATA_DIR = ROOT / "data"
@@ -227,6 +229,16 @@ def connect() -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(SCHEMA)
     return con
+
+
+def blank_text_to_none(df: pd.DataFrame) -> pd.DataFrame:
+    """Blank text cells (no team, no injury) as None. pandas 3 reads them as NaN, which counts as True, so
+    checks like `not p["team"]` silently stopped finding free agents."""
+    text = [c for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])]
+    out = df.astype({c: object for c in text})
+    for c in text:
+        out[c] = out[c].where(out[c].notna(), None)
+    return out
 
 
 _SUFFIX = re.compile(r"\b(jr|sr|ii|iii|iv|v)\b")

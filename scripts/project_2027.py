@@ -30,7 +30,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import (  # noqa: E402
-    CONFIG_PATH, FANTASY_POSITIONS, STAT_COMPONENTS, WEB_DATA_DIR, config_hash, connect, load_config,
+    CONFIG_PATH, FANTASY_POSITIONS, STAT_COMPONENTS, WEB_DATA_DIR, blank_text_to_none, config_hash, connect, load_config,
     points_per_game, resolve_seasons, season_start,
 )
 
@@ -294,7 +294,8 @@ def build_veteran_projections(con, cfg, season: int, through_week: int, *, ws: p
     team_qb_eff = ((qb["pass_yds"] + 20 * qb["pass_td"]) / qb["pass_att"].clip(lower=1))[qb["pass_att"] > 100]
 
     if players is None:
-        players = pd.read_sql_query("SELECT * FROM players WHERE is_rookie_2027 = 0", con).set_index("player_id")
+        players = blank_text_to_none(
+            pd.read_sql_query("SELECT * FROM players WHERE is_rookie_2027 = 0", con)).set_index("player_id")
     pids = players.index.intersection(a26.index.union(a25.index))
     pw = pcfg["prior_season_weight"]
     espn_ros, espn_mkt = load_espn(con, cfg, season, through_week) if live_flags else ({}, {})
@@ -511,7 +512,7 @@ def build_rookie_projections(con, target: int = 2027) -> pd.DataFrame:
     projected pick when available, else the hand-made tier templates."""
     from rookie_model import CURVE_PATH, project as curve_project
     curve = json.loads(CURVE_PATH.read_text(encoding="utf-8"))["curve"] if CURVE_PATH.exists() else None
-    rk = pd.read_sql_query("SELECT * FROM rookies", con)
+    rk = blank_text_to_none(pd.read_sql_query("SELECT * FROM rookies", con))
     rows = []
     for _, r in rk.iterrows():
         pos, tier = r["position"], int(min(max(r["draft_capital_tier"], 1), 5))

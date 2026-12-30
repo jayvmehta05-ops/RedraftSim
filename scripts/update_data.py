@@ -27,7 +27,7 @@ import requests
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import (  # noqa: E402
-    FANTASY_POSITIONS, STAT_COMPONENTS, connect, load_config, merge_name, rookies_csv, set_meta, slugify,
+    FANTASY_POSITIONS, STAT_COMPONENTS, blank_text_to_none, connect, load_config, merge_name, rookies_csv, set_meta, slugify,
 )
 
 SLEEPER = "https://api.sleeper.app/v1"
@@ -127,7 +127,7 @@ def fetch_nflverse_weekly(season: int) -> pd.DataFrame:
 
 def fetch_sleeper_week(season: int, week: int, players: pd.DataFrame) -> pd.DataFrame:
     raw = get_json(f"{SLEEPER}/stats/nfl/regular/{season}/{week}")
-    meta = players.set_index("player_id")
+    meta = blank_text_to_none(players).set_index("player_id")
     rows = []
     for pid, s in raw.items():
         if pid not in meta.index or not s.get("gp"):
